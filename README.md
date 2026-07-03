@@ -36,6 +36,7 @@ savva-kit-claude/
 │   ├── 00-karpathy-insomnia.md · 01-frontmatter-schema.md · 02-propagation-rules.md
 │   ├── 03-review-contour.md  ← контур проверки (сердце)
 │   ├── 04-contract-first.md · 05-gradation.md · 06-confirm-before-act.md
+│   └── 07-token-economy.md   ← экономия контура: режем отходы, не проверки
 │
 ├── example-izolation/        ← живой пример: реальный контракт ERP (секреты сняты)
 └── templates/project-skeleton/   ← заготовка под твой проект
