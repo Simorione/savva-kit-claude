@@ -7,8 +7,8 @@ Insomnia + инженерный контур проверки, обкатанн�
 Это родной для Claude Code формат: субагенты с YAML-шапками в `.claude/agents/`, скилл в
 `.claude/skills/`, конституция в `CLAUDE.md`. Разворачивается в любой проект одной командой.
 
-> Есть также вариант под ChatGPT/Codex (`savva-kit`, tool-agnostic + Custom GPT-промпты) —
-> эта версия заточена именно под Claude Code.
+> Есть также вариант под **ChatGPT/Codex** (tool-agnostic + готовые Custom GPT-промпты):
+> **https://github.com/Simorione/savva-kit-codex**. Эта версия заточена именно под Claude Code.
 
 ---
 
