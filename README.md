@@ -36,7 +36,15 @@ savva-kit-claude/
 │   ├── 00-karpathy-insomnia.md · 01-frontmatter-schema.md · 02-propagation-rules.md
 │   ├── 03-review-contour.md  ← контур проверки (сердце)
 │   ├── 04-contract-first.md · 05-gradation.md · 06-confirm-before-act.md
-│   └── 07-token-economy.md   ← экономия контура: режем отходы, не проверки
+│   ├── 07-token-economy.md   ← экономия контура: режем отходы, не проверки
+│   ├── 08-reliability-program.md ← программа надёжности (правила + хардгейты + статус)
+│   └── 09-self-cleaning.md   ← ритуал самоочистки слоёв
+│
+├── tools/                    ← механические хардгейты (их нельзя «уговорить»)
+│   ├── hooks/pre-commit-guard.sh  ← секреты + запретные файлы + порог диффа
+│   ├── gates/freshness-check.sh · gates/CLOSING-GATES.md
+│   ├── lint/layer-lint.py    ← линтер вики/слоёв без LLM
+│   └── evals/AGENT-EVALS.md  ← эталонные кейсы ролей после правки промптов
 │
 ├── example-izolation/        ← живой пример: реальный контракт ERP (секреты сняты)
 └── templates/project-skeleton/   ← заготовка под твой проект
