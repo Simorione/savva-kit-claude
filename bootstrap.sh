@@ -1,19 +1,43 @@
 #!/usr/bin/env bash
-# savva-kit (Claude Code edition) bootstrap — разворачивает метод и субагентов в целевой проект.
-# Идемпотентен: не перезаписывает существующее без спроса.
+# savva-kit bootstrap (Claude Code edition) — разворачивает метод, субагентов и хардгейты.
+#
+# Режимы:
+#   ./bootstrap.sh /path/to/project           установка (не трогает уже существующее)
+#   ./bootstrap.sh /path/to/project --force    переустановка kit-части с бэкапом (.bak-<время>)
+#
+# Требования: bash + GNU coreutils (Linux/macOS; Windows — через WSL/Git Bash).
 set -euo pipefail
 
 KIT_DIR="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
 TARGET="${1:-}"
+FORCE=0
+[[ "${2:-}" == "--force" ]] && FORCE=1
 
 if [[ -z "$TARGET" ]]; then
-  echo "Usage: ./bootstrap.sh /path/to/your/project"
-  echo "Развернёт CLAUDE.md, .claude/agents/, .claude/skills/, method/ и 4-слойку."
+  echo "Usage: ./bootstrap.sh /path/to/your/project [--force]"
+  echo "Развернёт CLAUDE.md, .claude/agents/, .claude/skills/, method/, tools/ и 4-слойку."
   exit 1
 fi
 
 mkdir -p "$TARGET"; TARGET="$(cd "$TARGET" && pwd)"
-echo "==> Целевой проект: $TARGET"
+KIT_ROOT_VALUE=""   # в Claude-раскладке метод/тулы лежат в корне проекта → префикса нет
+echo "==> Целевой проект: $TARGET  (режим: $([[ $FORCE == 1 ]] && echo force || echo install))"
+
+# --- helper: скопировать каталог/файл идемпотентно ---------------------------
+STAMP="$(date +%Y%m%d-%H%M%S)"
+copy_item() { # src dst
+  local src="$1" dst="$2"
+  if [[ -e "$dst" ]]; then
+    if [[ $FORCE == 1 ]]; then
+      mv "$dst" "${dst}.bak-${STAMP}"
+      echo "   (бэкап: ${dst}.bak-${STAMP})"
+    else
+      echo "==> $dst уже существует — пропускаю (--force для перезаписи с бэкапом)"
+      return 0
+    fi
+  fi
+  cp -R "$src" "$dst"
+}
 
 # 1. 4-слойка
 for layer in raw inbox workspace wiki wiki/meta; do mkdir -p "$TARGET/$layer"; done
@@ -21,19 +45,17 @@ echo "==> Слои raw/ inbox/ workspace/ wiki/ готовы"
 
 # 2. Субагенты и скиллы Claude Code
 mkdir -p "$TARGET/.claude"
-cp -R "$KIT_DIR/.claude/agents" "$TARGET/.claude/"
-cp -R "$KIT_DIR/.claude/skills" "$TARGET/.claude/"
+copy_item "$KIT_DIR/.claude/agents" "$TARGET/.claude/agents"
+copy_item "$KIT_DIR/.claude/skills" "$TARGET/.claude/skills"
 echo "==> Субагенты → $TARGET/.claude/agents/ ; скиллы → $TARGET/.claude/skills/"
 
-# 3. Метод (детальные приложения, на них ссылается CLAUDE.md)
-cp -R "$KIT_DIR/method" "$TARGET/method"
-cp "$KIT_DIR/method/01-frontmatter-schema.md" "$TARGET/wiki/meta/frontmatter-schema.md"
-cp "$KIT_DIR/method/02-propagation-rules.md"  "$TARGET/wiki/meta/propagation-rules.md"
-echo "==> Метод → $TARGET/method/ (+ wiki/meta/)"
-
-# 3b. Хардгейты программы надёжности (CLAUDE.md/method ссылаются на tools/)
-cp -R "$KIT_DIR/tools" "$TARGET/tools"
-echo "==> Хардгейты → $TARGET/tools/ (pre-commit-guard, layer-lint, freshness-check, evals)"
+# 3. Метод, хардгейты, референс
+copy_item "$KIT_DIR/method"            "$TARGET/method"
+copy_item "$KIT_DIR/tools"             "$TARGET/tools"
+copy_item "$KIT_DIR/example-izolation" "$TARGET/example-izolation"
+copy_item "$KIT_DIR/method/01-frontmatter-schema.md" "$TARGET/wiki/meta/frontmatter-schema.md"
+copy_item "$KIT_DIR/method/02-propagation-rules.md"  "$TARGET/wiki/meta/propagation-rules.md"
+echo "==> Метод → $TARGET/method/ ; хардгейты → $TARGET/tools/ (+ wiki/meta/)"
 
 # 4. Стартовые index.md / log.md вики
 if [[ ! -f "$TARGET/wiki/index.md" ]]; then
@@ -54,29 +76,31 @@ EOF
 fi
 
 # 5. Конституция в корень
-if [[ ! -f "$TARGET/CLAUDE.md" ]]; then
-  cp "$KIT_DIR/CLAUDE.md" "$TARGET/CLAUDE.md"
-  echo "==> Конституция → $TARGET/CLAUDE.md"
-else
-  echo "==> CLAUDE.md уже существует — пропускаю (не перезаписываю)"
-fi
+copy_item "$KIT_DIR/CLAUDE.md" "$TARGET/CLAUDE.md"
 
-# 6. Плейсхолдеры (по желанию)
+# 6. Подстановка {{KIT_ROOT}} (в Claude-раскладке — пусто: всё в корне)
+while IFS= read -r -d '' f; do
+  sed -i "s#{{KIT_ROOT}}#${KIT_ROOT_VALUE}#g" "$f"
+done < <(find "$TARGET/method" "$TARGET/tools" "$TARGET/.claude" "$TARGET/CLAUDE.md" \
+              "$TARGET/wiki/meta" -type f -name '*.md' -print0 2>/dev/null)
+echo "==> Пути {{KIT_ROOT}} подставлены (корень проекта)"
+
+# 7. Плейсхолдеры проекта (по желанию)
 echo
-read -r -p "Проставить плейсхолдеры сейчас? [y/N] " ans
+read -r -p "Проставить плейсхолдеры проекта сейчас? [y/N] " ans
 if [[ "${ans:-N}" =~ ^[Yy]$ ]]; then
   read -r -p "  {{PROJECT}} (название системы):  " V_PROJECT
   read -r -p "  {{OWNER}} (владелец проекта):    " V_OWNER
   read -r -p "  {{ORCHESTRATOR}} (главный агент): " V_ORCH
   read -r -p "  {{STACK}} (техстек):             " V_STACK
-  find "$TARGET/.claude" "$TARGET/method" "$TARGET/CLAUDE.md" -type f -name '*.md' -print0 \
-    | while IFS= read -r -d '' f; do
-      sed -i \
-        -e "s|{{PROJECT}}|${V_PROJECT}|g" \
-        -e "s|{{OWNER}}|${V_OWNER}|g" \
-        -e "s|{{ORCHESTRATOR}}|${V_ORCH}|g" \
-        -e "s|{{STACK}}|${V_STACK}|g" "$f"
-    done
+  while IFS= read -r -d '' f; do
+    sed -i \
+      -e "s|{{PROJECT}}|${V_PROJECT}|g" \
+      -e "s|{{OWNER}}|${V_OWNER}|g" \
+      -e "s|{{ORCHESTRATOR}}|${V_ORCH}|g" \
+      -e "s|{{STACK}}|${V_STACK}|g" "$f"
+  done < <(find "$TARGET/.claude" "$TARGET/method" "$TARGET/CLAUDE.md" \
+                -type f -name '*.md' ! -path '*/example-*' -print0)
   echo "==> Плейсхолдеры проставлены"
 else
   echo "==> Плейсхолдеры оставлены как есть — заменишь вручную позже"
@@ -89,8 +113,9 @@ echo "  2. CLAUDE.md загрузится сам; субагенты досту�
 echo "  3. Скажи: «прочитай CLAUDE.md и method/, представься по роли оркестратора»."
 echo "  4. Заполни §5 (стек) и §7 (статус) в CLAUDE.md под свой проект."
 echo
-echo "Хардгейты (опционально, требуют bash + GNU coreutils; на Windows — WSL/Git Bash):"
-echo "  • pre-commit-hook в рабочей копии кода:"
-echo "      ln -sf <путь>/tools/hooks/pre-commit-guard.sh .git/hooks/pre-commit"
+echo "Хардгейты (опционально; bash + GNU coreutils, на Windows — WSL/Git Bash):"
+echo "  • pre-commit-hook в рабочей копии кода (симлинк или копия файла на Windows):"
+echo "      ln -sf \"$TARGET/tools/hooks/pre-commit-guard.sh\" .git/hooks/pre-commit"
 echo "  • ежедневный отчёт линтера — см. tools/README.md (systemd-таймер или cron)."
-echo "  • перед закрытием крупной фичи: bash tools/gates/freshness-check.sh"
+echo "  • перед закрытием крупной фичи (корень найдётся сам):"
+echo "      bash \"$TARGET/tools/gates/freshness-check.sh\""
