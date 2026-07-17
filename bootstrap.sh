@@ -31,6 +31,10 @@ cp "$KIT_DIR/method/01-frontmatter-schema.md" "$TARGET/wiki/meta/frontmatter-sch
 cp "$KIT_DIR/method/02-propagation-rules.md"  "$TARGET/wiki/meta/propagation-rules.md"
 echo "==> Метод → $TARGET/method/ (+ wiki/meta/)"
 
+# 3b. Хардгейты программы надёжности (CLAUDE.md/method ссылаются на tools/)
+cp -R "$KIT_DIR/tools" "$TARGET/tools"
+echo "==> Хардгейты → $TARGET/tools/ (pre-commit-guard, layer-lint, freshness-check, evals)"
+
 # 4. Стартовые index.md / log.md вики
 if [[ ! -f "$TARGET/wiki/index.md" ]]; then
   cat > "$TARGET/wiki/index.md" <<'EOF'
@@ -84,3 +88,9 @@ echo "  1. Открой $TARGET в Claude Code."
 echo "  2. CLAUDE.md загрузится сам; субагенты доступны в .claude/agents/."
 echo "  3. Скажи: «прочитай CLAUDE.md и method/, представься по роли оркестратора»."
 echo "  4. Заполни §5 (стек) и §7 (статус) в CLAUDE.md под свой проект."
+echo
+echo "Хардгейты (опционально, требуют bash + GNU coreutils; на Windows — WSL/Git Bash):"
+echo "  • pre-commit-hook в рабочей копии кода:"
+echo "      ln -sf <путь>/tools/hooks/pre-commit-guard.sh .git/hooks/pre-commit"
+echo "  • ежедневный отчёт линтера — см. tools/README.md (systemd-таймер или cron)."
+echo "  • перед закрытием крупной фичи: bash tools/gates/freshness-check.sh"

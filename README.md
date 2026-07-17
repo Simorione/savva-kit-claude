@@ -54,8 +54,12 @@ savva-kit-claude/
 
 ```bash
 git clone <этот-репозиторий> && cd savva-kit-claude
-./bootstrap.sh /путь/к/твоему/проекту   # развернёт CLAUDE.md, .claude/, method/, 4-слойку
+./bootstrap.sh /путь/к/твоему/проекту   # развернёт CLAUDE.md, .claude/, method/, tools/, 4-слойку
 ```
+
+> **Окружение:** `bootstrap.sh` и хардгейты в `tools/` требуют **bash + GNU coreutils** и Python
+> 3.10+ (Linux/macOS). На **Windows** — через **WSL** или **Git Bash**, не PowerShell. Подробнее —
+> `tools/README.md`.
 
 Открой проект в **Claude Code**. `CLAUDE.md` загрузится автоматически, субагенты станут
 доступны. Скажи: **«прочитай CLAUDE.md и method/, представься по роли оркестратора»**. Затем
