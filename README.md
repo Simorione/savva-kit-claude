@@ -21,16 +21,19 @@ savva-kit-claude/
 ├── INSTALL.md                ← ручная установка + как это работает в Claude Code
 │
 ├── .claude/
-│   ├── agents/               ← 8 субагентов (готовые, с YAML-шапками tools/model)
+│   ├── agents/               ← 9 субагентов (готовые, с YAML-шапками tools/model)
 │   │   ├── engineer-architect.md   ← инженер-архитектор (код/БД/API)
 │   │   ├── frontend-dev.md         ← фронтендер кабинета
 │   │   ├── sanitar.md              ← санитар-эколог кода (read-only)
 │   │   ├── auditor-sec.md          ← аудитор безопасности и денег (read-only)
 │   │   ├── revizor.md              ← ревизор связности (read-only)
+│   │   ├── sledovatel.md           ← следователь по инцидентам (read-only)
 │   │   ├── wiki-maintainer.md      ← единственный, кто пишет в wiki/
 │   │   ├── ingest-helper.md        ← классификатор источников
 │   │   └── query-helper.md         ← ответчик по вике (read-only)
-│   └── skills/graphify/SKILL.md    ← граф кода для навигации
+│   └── skills/
+│       ├── graphify/SKILL.md       ← граф кода для навигации
+│       └── razbor/SKILL.md         ← процедура разбора инцидентов (post-mortem)
 │
 ├── method/                   ← детальные приложения метода (на них ссылается CLAUDE.md)
 │   ├── 00-karpathy-insomnia.md · 01-frontmatter-schema.md · 02-propagation-rules.md
@@ -38,16 +41,25 @@ savva-kit-claude/
 │   ├── 04-contract-first.md · 05-gradation.md · 06-confirm-before-act.md
 │   ├── 07-token-economy.md   ← экономия контура: режем отходы, не проверки
 │   ├── 08-reliability-program.md ← программа надёжности (правила + хардгейты + статус)
-│   └── 09-self-cleaning.md   ← ритуал самоочистки слоёв
+│   ├── 09-self-cleaning.md   ← ритуал самоочистки слоёв
+│   └── 10-razbor.md          ← философия разбора инцидентов (post-mortem без ложных «сделано»)
 │
 ├── tools/                    ← механические хардгейты (их нельзя «уговорить»)
-│   ├── hooks/pre-commit-guard.sh  ← секреты + запретные файлы + порог диффа
+│   ├── hooks/pre-commit-guard.sh   ← git-hook: секреты + запретные файлы + порог диффа
+│   ├── hooks/publish-guard.py · wiki-write-guard.py · raw-source-guard.py
+│   │   ← Claude Code хуки: no-push, вика только через wiki-maintainer, raw/source/ неприкосновенно
+│   ├── hooks/dotoshnost-reminder.sh · evals-reminder.sh · knowledge-inject.py
+│   │   ← напоминание о полном контуре, гейт evals, впрыск фактов из реестра
+│   ├── knowledge/kb.py       ← версионируемый реестр проверенных фактов
+│   ├── agent-run.sh          ← честный статус отвязанных фоновых прогонов
 │   ├── gates/freshness-check.sh · gates/CLOSING-GATES.md
 │   ├── lint/layer-lint.py    ← линтер вики/слоёв без LLM
 │   └── evals/AGENT-EVALS.md  ← эталонные кейсы ролей после правки промптов
 │
-├── example-izolation/        ← живой пример: реальный контракт ERP (секреты сняты)
-└── templates/project-skeleton/   ← заготовка под твой проект
+├── example-project/        ← живой пример: реальный контракт ERP (секреты сняты)
+└── templates/
+    ├── project-skeleton/     ← заготовка под твой проект
+    └── incidents/            ← пустой журнал разбора (index.md со счётчиками по нулям + TEMPLATE.md)
 ```
 
 ## Быстрый старт (2 минуты)
@@ -74,6 +86,9 @@ git clone <этот-репозиторий> && cd savva-kit-claude
   Write/Edit) и `model`.
 - **`.claude/skills/graphify/`** — скилл графа кода (внешний инструмент, ставится отдельно).
 - **4-слойка** `raw/ inbox/ workspace/ wiki/` — как ведётся знание проекта.
+- **Хуки Claude Code** (`tools/hooks/`) переводят часть правил из памяти агента в харнесс —
+  no-push, вика только через `wiki-maintainer`, напоминание о контуре и гейте evals больше не
+  держатся на том, что агент вспомнит. Регистрация — `tools/README.md`.
 
 ## Ключевая механика — контур проверки
 
@@ -82,6 +97,14 @@ git clone <этот-репозиторий> && cd savva-kit-claude
 **read-only** (нет Write/Edit в `tools` — это защита от «проверяющий сам и починил, не подумав»).
 Глубина проверки — по градации 🔴🟡🟢 (`method/05-gradation.md`). Это и есть суть философии:
 скорость ИИ без накопления долга и дыр.
+
+## Когда что-то всё же пошло не так — разбор
+
+Ошибка дошла до прода/владельца или повторилась третий раз? Роль `sledovatel` (read-only)
+восстанавливает цепочку событий **по документам** (транскрипты, git, артефакты), а не по
+пересказу, называет класс причины из фиксированной таксономии и предлагает **ровно одну** правку
+механики — с эскалацией силы средства при повторе. Философия и таксономия — `method/10-razbor.md`,
+процедура — `.claude/skills/razbor/SKILL.md`, журнал — `workspace/incidents/`.
 
 ## Плейсхолдеры
 

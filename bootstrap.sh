@@ -52,7 +52,7 @@ echo "==> Субагенты → $TARGET/.claude/agents/ ; скиллы → $TAR
 # 3. Метод, хардгейты, референс
 copy_item "$KIT_DIR/method"            "$TARGET/method"
 copy_item "$KIT_DIR/tools"             "$TARGET/tools"
-copy_item "$KIT_DIR/example-izolation" "$TARGET/example-izolation"
+copy_item "$KIT_DIR/example-project" "$TARGET/example-project"
 copy_item "$KIT_DIR/method/01-frontmatter-schema.md" "$TARGET/wiki/meta/frontmatter-schema.md"
 copy_item "$KIT_DIR/method/02-propagation-rules.md"  "$TARGET/wiki/meta/propagation-rules.md"
 echo "==> Метод → $TARGET/method/ ; хардгейты → $TARGET/tools/ (+ wiki/meta/)"
@@ -73,6 +73,15 @@ SSOT проекта. Пишет сюда только субагент `wiki-mai
 EOF
   : > "$TARGET/wiki/log.md"
   echo "==> Создан wiki/index.md + log.md"
+fi
+
+# 4b. Журнал разбора инцидентов (скилл razbor / роль sledovatel) — пустые шаблоны
+mkdir -p "$TARGET/workspace/incidents"
+if [[ ! -f "$TARGET/workspace/incidents/index.md" ]]; then
+  cp "$KIT_DIR/templates/incidents/index.md"    "$TARGET/workspace/incidents/index.md"
+  cp "$KIT_DIR/templates/incidents/TEMPLATE.md" "$TARGET/workspace/incidents/TEMPLATE.md"
+  cp "$KIT_DIR/templates/incidents/.ttl-keep"   "$TARGET/workspace/incidents/.ttl-keep"
+  echo "==> Создан workspace/incidents/ (журнал разбора, счётчики по нулям)"
 fi
 
 # 5. Конституция в корень
@@ -119,3 +128,8 @@ echo "      ln -sf \"$TARGET/tools/hooks/pre-commit-guard.sh\" .git/hooks/pre-co
 echo "  • ежедневный отчёт линтера — см. tools/README.md (systemd-таймер или cron)."
 echo "  • перед закрытием крупной фичи (корень найдётся сам):"
 echo "      bash \"$TARGET/tools/gates/freshness-check.sh\""
+echo
+echo "Хуки Claude Code (publish-guard, wiki-write-guard, raw-source-guard, dotoshnost-reminder,"
+echo "evals-reminder, knowledge-inject) НЕ регистрируются автоматически — это правка ЧУЖОГО"
+echo "settings.json, bootstrap.sh её не трогает. Готовый JSON-фрагмент под все точки —"
+echo "$TARGET/tools/README.md, раздел «Хуки Claude Code». Впиши сам в .claude/settings.json."
