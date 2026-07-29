@@ -130,6 +130,23 @@ def classify(sub):
     return None
 
 
+
+def _mask_secrets(text):
+    """Вырезать секреты перед записью в лог.
+
+    Аудит-лог обхода нужен, чтобы владелец видел ФАКТ публикации, а не чтобы
+    хранить токены. Логировать команду целиком — значит писать секрет в файл,
+    что прямо запрещено правилом «секреты только в окружение на лету».
+    Дефект найден 2026-07-29: реальный токен утёк в лог при первой же публикации.
+    """
+    import re as _re
+    text = _re.sub(r'(github_pat_|ghp_|gho_|ghs_|ghu_|ghr_|sk-ant-|sk-|xox[baprs]-)[A-Za-z0-9_\-]{8,}',
+                   r'\1<ВЫРЕЗАНО>', text)
+    text = _re.sub(r'((?:Authorization|Bearer|token|password|passwd|secret|api[_-]?key)\s*[:=]?\s*)\S{8,}',
+                   r'\1<ВЫРЕЗАНО>', text, flags=_re.I)
+    return text
+
+
 def main():
     try:
         data = json.load(sys.stdin)
@@ -160,7 +177,7 @@ def main():
         try:
             with open(LOG_PATH, "a") as f:
                 f.write(
-                    f"{datetime.datetime.now().isoformat(timespec='seconds')} | BYPASS | {label} | {command}\n"
+                    f"{datetime.datetime.now().isoformat(timespec='seconds')} | BYPASS | {label} | {_mask_secrets(command)}\n"
                 )
         except OSError:
             pass
