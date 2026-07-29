@@ -92,6 +92,11 @@ while IFS= read -r -d '' f; do
   sed -i "s#{{KIT_ROOT}}#${KIT_ROOT_VALUE}#g" "$f"
 done < <(find "$TARGET/method" "$TARGET/tools" "$TARGET/.claude" "$TARGET/CLAUDE.md" \
               "$TARGET/wiki/meta" -type f -name '*.md' -print0 2>/dev/null)
+# Страховка прав: git хранит флаг исполнения, но копирование/архивы/Windows его теряют.
+# Дефект 2026-07-29: layer-lint.py приехал из репозитория без +x и не запускался
+# после установки — заявленный инструмент был на месте, но не работал.
+find "$TARGET/tools" -type f \( -name '*.sh' -o -name '*.py' \) -exec chmod +x {} + 2>/dev/null || true
+
 echo "==> Пути {{KIT_ROOT}} подставлены (корень проекта)"
 
 # 7. Плейсхолдеры проекта (по желанию)
