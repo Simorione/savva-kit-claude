@@ -147,6 +147,31 @@ def _mask_secrets(text):
     return text
 
 
+# Страховочная проверка по СЫРОЙ строке — fail-closed.
+# Дефект 2026-07-29: разбор режет команду по «;» без учёта кавычек, поэтому
+# `git -c credential.helper='!f(){ ...; ...; };f' push` разваливался на куски,
+# git переставал быть началом подкоманды, и хук молча пропускал реальный push.
+# Две публикации прошли мимо сторожа. Принцип теперь: при малейшем совпадении
+# в сыром тексте — блокируем. Ложная блокировка дешевле пропущенной публикации,
+# и у неё есть штатный обход маркером.
+RAW_FALLBACK = [
+    (r'\bgit\b[\s\S]*?\bpush\b', 'git push'),
+    (r'\bgit\b[\s\S]*?\bremote\b[\s\S]*?\b(add|set-url)\b', 'git remote add/set-url'),
+    (r'\bgh\b[\s\S]*?\bpr\b[\s\S]*?\b(create|merge)\b', 'gh pr create/merge'),
+    (r'\bglab\b[\s\S]*?\bmr\b[\s\S]*?\b(create|merge)\b', 'glab mr create/merge'),
+    (r'\bnpm\s+publish\b', 'npm publish'),
+    (r'\bdocker\b[\s\S]*?\bpush\b', 'docker push'),
+]
+
+
+def raw_fallback_check(command):
+    for pat, label in RAW_FALLBACK:
+        m = re.search(pat, command, flags=re.I)
+        if m:
+            return (label + ' [страховочная проверка]', m.group(0))
+    return None
+
+
 def main():
     try:
         data = json.load(sys.stdin)
@@ -167,6 +192,8 @@ def main():
             hit = result
             break
 
+    if not hit:
+        hit = raw_fallback_check(command)   # fail-closed: разбор мог не справиться
     if not hit:
         sys.exit(0)
 
