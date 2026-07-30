@@ -24,6 +24,11 @@ import json
 import os
 import sys
 
+try:
+    from hooklog import log_hit
+except Exception:
+    def log_hit(*a, **k): pass
+
 WIKI_MAINTAINER = "wiki-maintainer"
 # Исключений по умолчанию нет: если хочешь дать шаблону вики (напр.
 # templates/project-skeleton/wiki/) особый статус — впиши сегмент сюда осознанно.
@@ -61,6 +66,8 @@ def main():
         sys.exit(0)
 
     who = agent_type if agent_type else "основная сессия (не субагент)"
+    log_hit("wiki-write-guard", "block", f"{who} -> {os.path.basename(path)}",
+            data.get("session_id", ""))
     reason = (
         f"BLOCK (wiki-write-guard): запись в wiki/ разрешена ТОЛЬКО роли "
         f"«{WIKI_MAINTAINER}» (главный инвариант метода — CLAUDE.md/00-karpathy-insomnia.md).\n"

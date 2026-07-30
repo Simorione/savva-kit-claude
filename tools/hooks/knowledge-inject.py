@@ -24,6 +24,11 @@ import subprocess
 import sys
 import hashlib
 
+try:
+    from hooklog import log_hit
+except Exception:
+    def log_hit(*a, **k): pass
+
 KB = os.environ.get(
     "KB_PATH",
     os.path.join(os.path.dirname(os.path.abspath(__file__)), "..", "knowledge", "kb.py"),
@@ -92,6 +97,7 @@ def main():
     if already_shown(sid, keys):
         sys.exit(0)
 
+    log_hit("knowledge-inject", "inject", f"{origin}: {','.join(keys)}", sid)
     context = (
         f"📎 ИЗВЕСТНЫЕ ФАКТЫ по теме (сработало на: {origin}). "
         "Это проверенное знание из реестра — опирайся на него, не переспрашивай и не выводи заново. "

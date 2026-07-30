@@ -36,6 +36,11 @@ import json
 import os
 import sys
 
+try:
+    from hooklog import log_hit
+except Exception:
+    def log_hit(*a, **k): pass
+
 
 def is_protected_raw_source_path(path):
     if not path:
@@ -61,6 +66,8 @@ def main():
     if not is_protected_raw_source_path(path):
         sys.exit(0)
 
+    log_hit("raw-source-guard", "block", os.path.basename(path),
+            data.get("session_id", ""))
     reason = (
         "BLOCK (raw-source-guard): raw/source/ — неизменяемое зеркало эталонных "
         "репозиториев (method/00-karpathy-insomnia.md). Правок здесь не бывает никогда, "

@@ -99,7 +99,16 @@ find "$TARGET/tools" -type f \( -name '*.sh' -o -name '*.py' \) -exec chmod +x {
 
 echo "==> Пути {{KIT_ROOT}} подставлены (корень проекта)"
 
-# 7. Плейсхолдеры проекта (по желанию)
+# 7. Хуки Claude Code — автоматическая регистрация (идемпотентно, с бэкапом)
+if command -v python3 >/dev/null 2>&1; then
+  python3 "$TARGET/tools/install-hooks.py" "$TARGET"
+  chmod +x "$TARGET/tools/hooks/"*.py "$TARGET/tools/hooks/"*.sh 2>/dev/null || true
+else
+  echo "⚠️ python3 не найден — хуки не зарегистрированы. Поставь python3 и запусти:"
+  echo "    python3 \"$TARGET/tools/install-hooks.py\" \"$TARGET\""
+fi
+
+# 8. Плейсхолдеры проекта (по желанию)
 echo
 read -r -p "Проставить плейсхолдеры проекта сейчас? [y/N] " ans
 if [[ "${ans:-N}" =~ ^[Yy]$ ]]; then
@@ -134,7 +143,7 @@ echo "  • ежедневный отчёт линтера — см. tools/READM
 echo "  • перед закрытием крупной фичи (корень найдётся сам):"
 echo "      bash \"$TARGET/tools/gates/freshness-check.sh\""
 echo
-echo "Хуки Claude Code (publish-guard, wiki-write-guard, raw-source-guard, dotoshnost-reminder,"
-echo "evals-reminder, knowledge-inject) НЕ регистрируются автоматически — это правка ЧУЖОГО"
-echo "settings.json, bootstrap.sh её не трогает. Готовый JSON-фрагмент под все точки —"
-echo "$TARGET/tools/README.md, раздел «Хуки Claude Code». Впиши сам в .claude/settings.json."
+echo "Хуки Claude Code зарегистрированы автоматически в $TARGET/.claude/settings.json"
+echo "(сторожа публикации/вики/зеркала, разбор ошибок, реестр знаний, учёт срабатываний)."
+echo "Существующие настройки не тронуты; повторный запуск ничего не дублирует."
+echo "Статистика попаданий: python3 \"$TARGET/tools/hooks/hooklog.py\" stats"

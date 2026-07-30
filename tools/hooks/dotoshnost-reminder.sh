@@ -50,6 +50,8 @@ done
 
 [ -z "$hit" ] && exit 0
 
+"$(dirname "$0")/hooklog.py" hit dotoshnost-reminder remind "$(basename "$path"):$hit" 2>/dev/null || true
+
 cat >&2 <<EOF
 🔴 ГРАДАЦИЯ ДОТОШНОСТИ: правка похожа на деньги/оплату/роли/доступы/схему БД (совпало:${hit}).
 Файл: $path

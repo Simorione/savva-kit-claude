@@ -64,50 +64,43 @@ python3 {{KIT_ROOT}}tools/knowledge/kb.py add tool:demo "пример факта
 
 ## Хуки Claude Code
 
-Шесть хуков `tools/hooks/*.py`/`*.sh` (кроме `pre-commit-guard.sh` — это git-hook, ставится
-отдельно, см. выше) работают через встроенный механизм хуков Claude Code. **Сами по себе они
-бесполезны, пока не прописаны в `.claude/settings.json`** — `bootstrap.sh` их раскладывает, но
-НЕ правит твой `settings.json` (это вторжение в чужой конфиг). Впиши фрагмент ниже сам —
-слей с уже существующими у тебя `hooks`, если они есть; замени `{{KIT_ROOT}}` на реальный
-префикс (пусто в Claude-раскладке кита):
+Хуки `tools/hooks/*.py`/`*.sh` (кроме `pre-commit-guard.sh` — это git-hook, ставится отдельно,
+см. выше) работают через встроенный механизм хуков Claude Code. **`bootstrap.sh` регистрирует
+их в `.claude/settings.json` автоматически** — через `tools/install-hooks.py`: merge идемпотентен,
+существующие настройки не затираются, перед изменением делается бэкап. Повторный запуск ничего
+не дублирует. Поставить руками (или в другой проект):
 
-```json
-{
-  "hooks": {
-    "PreToolUse": [
-      { "matcher": "Bash",       "hooks": [{ "type": "command", "command": "python3 {{KIT_ROOT}}tools/hooks/publish-guard.py" }] },
-      { "matcher": "Write|Edit", "hooks": [
-          { "type": "command", "command": "python3 {{KIT_ROOT}}tools/hooks/wiki-write-guard.py" },
-          { "type": "command", "command": "python3 {{KIT_ROOT}}tools/hooks/raw-source-guard.py" }
-        ]
-      },
-      { "matcher": "Task",              "hooks": [{ "type": "command", "command": "python3 {{KIT_ROOT}}tools/hooks/knowledge-inject.py" }] },
-      { "matcher": "Read|Grep",         "hooks": [{ "type": "command", "command": "python3 {{KIT_ROOT}}tools/hooks/knowledge-inject.py" }] }
-    ],
-    "PostToolUse": [
-      { "matcher": "Edit|Write", "hooks": [
-          { "type": "command", "command": "bash {{KIT_ROOT}}tools/hooks/dotoshnost-reminder.sh" },
-          { "type": "command", "command": "bash {{KIT_ROOT}}tools/hooks/evals-reminder.sh" }
-        ]
-      }
-    ],
-    "UserPromptSubmit": [
-      { "matcher": "", "hooks": [{ "type": "command", "command": "python3 {{KIT_ROOT}}tools/hooks/knowledge-inject.py" }] }
-    ]
-  }
-}
+```
+python3 tools/install-hooks.py /path/to/project
 ```
 
 Что делает каждый (подробности и обоснование — в шапке каждого файла):
 
 | Точка | Хук | Что делает | Обход |
 |---|---|---|---|
-| PreToolUse/Bash | `publish-guard.py` | Блокирует `git push`, `git remote add/set-url`, `glab mr`/`gh pr create\|merge`, `npm publish`, `docker push` | `OWNER_APPROVED_PUBLISH=1` перед опасной подкомандой, на один вызов, логируется |
+| PreToolUse/Bash | `publish-guard.py` | Блокирует публикации: `git push`/`remote add`, `gh pr`/`glab mr`, `npm publish`, `docker push`, rsync/scp на удалённый хост, вызовы API репозиториев, скрипты-обёртки `*deploy*/*publish*`, twine/cargo/gem/mvn/gradle. Fail-closed: сомнение = блок | `OWNER_APPROVED_PUBLISH=1` в той же команде, на один вызов, логируется |
+| PreToolUse/Bash | `bash-write-guard.py` | Закрывает обход файловых сторожей через Bash: `echo >>`, `sed -i`, `cp/mv/rm`, `tee` в `wiki/` и `raw/source/` | для `wiki/`: `OWNER_APPROVED_WRITE=1`; для `raw/source/` обхода нет (осознанно) |
 | PreToolUse/Write\|Edit | `wiki-write-guard.py` | Блокирует запись в `wiki/`, если вызывающий — не роль `wiki-maintainer` | нет (осознанно) |
 | PreToolUse/Write\|Edit | `raw-source-guard.py` | Блокирует запись в `raw/source/` (если используешь эту конвенцию) | нет (осознанно) |
+| PreToolUse/Write\|Edit | `impossibility-guard.py` | «Невозможно/недостижимо» не записывается в журнал разбора без протокола пробы или пометки «гипотеза»: отрицательное утверждение требует доказательства так же, как положительное | приложи протокол пробы или понизь статус до гипотезы |
 | PostToolUse/Edit\|Write | `dotoshnost-reminder.sh` | Напоминает про полный контур на правках в `workspace/dev/` с денежными/ролевыми ключевыми словами | это напоминание, не блокировка |
 | PostToolUse/Edit\|Write | `evals-reminder.sh` | Требует прогон `AGENT-EVALS.md` после правки любого `.claude/agents/*.md` | это напоминание, не блокировка |
-| UserPromptSubmit + PreToolUse/Task + PreToolUse/Read\|Grep | `knowledge-inject.py` | Впрыскивает факты из `tools/knowledge/facts.jsonl` в контекст по совпадению триггера | молчит, если фактов нет |
+| PostToolUseFailure | `error-signal.py` | Каждый упавший вызов инструмента — в буфер `workspace/incidents/tool-failures.jsonl`: объективный сигнал для пакетного разбора | пассивный сбор |
+| UserPromptSubmit + Stop | `error-signal.py` | Ловит сигналы «ошибка случилась» (владелец указал / агент признал) в `workspace/incidents/signals.jsonl` для пакетного разбора | пассивный сбор |
+| Stop | `claim-guard.py` | Блокирует ответ, где упомянута сущность с паспортом в реестре знаний, а инструментов в ходе не вызывалось — суждение без опоры | сверься с паспортом и ответь заново; одно предупреждение на сущность за сессию |
+| SubagentStop | `report-guard.py` | Отчёт субагента «прогнал/всё зелёное» при нуле Bash-вызовов в его транскрипте блокируется: прогони или напиши «не прогонял» | честная формулировка «сделано, не проверено» проходит |
+| UserPromptSubmit + PreToolUse/Task + PreToolUse/Read\|Grep | `knowledge-inject.py` | Впрыскивает факты из `tools/knowledge/facts.jsonl` в контекст по совпадению триггера. Триггеры фактов должны включать ИМЕНА ФАЙЛОВ КОДА, где живёт сущность | молчит, если фактов нет |
+
+**Учёт срабатываний.** Каждый хук пишет попадание в `tools/hooks/hits.jsonl` (модуль `hooklog.py`).
+Сводка: `python3 tools/hooks/hooklog.py stats [--days N]` — счётчики по хукам плюс список
+механизмов без единого попадания. Ноль попаданий = либо дыры такой нет, либо механизм мёртв;
+долгая тишина — повод для пробника, а не для доверия. Это же — честный ответ на вопрос
+«работает ли контрмера»: цифра вместо ощущения.
+
+**Реестр знаний** (`tools/knowledge/kb.py`) с защитой от времени и инъекций: `origin` факта —
+только `owner` (прямой ответ владельца) или `trajectory` (проверено собственной пробой), текст
+из письма/файла/веба фактом не становится; `review_after` (по умолчанию +90 дней) — просроченные
+факты показывает `kb.py review`, ложная запись не живёт вечно.
 
 Проверить, что хук реально сработал (не просто «файл лежит») — подать ему на stdin реалистичный
 JSON hook-input вручную, см. `RELEASING.md` п.4.

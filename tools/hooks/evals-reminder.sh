@@ -37,6 +37,8 @@ esac
 
 agent=$(basename "$path" .md)
 
+"$(dirname "$0")/hooklog.py" hit evals-reminder remind "$agent" 2>/dev/null || true
+
 cat >&2 <<EOF
 🔁 ГЕЙТ EVALS: изменён промпт роли «${agent}».
 
