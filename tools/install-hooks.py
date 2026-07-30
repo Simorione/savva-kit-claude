@@ -27,7 +27,7 @@ HOOKS_LAYOUT = [
     ("PreToolUse", "Task|Read|Grep", ["knowledge-inject.py"]),
     ("PostToolUse", "Edit|Write", ["evals-reminder.sh", "dotoshnost-reminder.sh"]),
     ("PostToolUseFailure", None, ["error-signal.py"]),
-    ("UserPromptSubmit", None, ["knowledge-inject.py", "error-signal.py"]),
+    ("UserPromptSubmit", None, ["knowledge-inject.py", "error-signal.py", "digest-reminder.py"]),
     ("Stop", None, ["error-signal.py", "claim-guard.py"]),
     ("SubagentStop", None, ["report-guard.py"]),
 ]

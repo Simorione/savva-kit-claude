@@ -36,7 +36,7 @@ STORE = os.environ.get(
 KNOWN_HOOKS = [
     "publish-guard", "bash-write-guard", "wiki-write-guard", "raw-source-guard",
     "impossibility-guard", "claim-guard", "knowledge-inject", "error-signal",
-    "evals-reminder", "dotoshnost-reminder", "report-guard",
+    "evals-reminder", "dotoshnost-reminder", "report-guard", "digest-reminder",
 ]
 
 
