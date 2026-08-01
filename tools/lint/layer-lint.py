@@ -54,6 +54,19 @@ def check_wiki(wiki: Path, problems: list[str]) -> None:
     for page in pages:
         rel = page.relative_to(wiki.parent)
         text = page.read_text(encoding="utf-8", errors="replace")
+
+        # wiki/meta/ — методические документы (спека фронтматтера, правила распространения):
+        # это описание формата, а не страницы знаний. Фронтматтера у них нет по определению,
+        # а [[ссылки]] внутри — примеры синтаксиса, а не указатели на существующие страницы.
+        # Исходящие ссылки всё равно собираем, чтобы не плодить ложных сирот.
+        if "meta" in page.relative_to(wiki).parts[:-1]:
+            for wl in re.findall(r"\[\[([^\[\]|#]+)\]\](?!\()", text):
+                linked.add(wl.strip())
+            for ml in re.findall(r"\]\(([^)#]+\.md)", text):
+                if not ml.startswith("http"):
+                    linked.add(Path(ml).stem)
+            continue
+
         fm = parse_frontmatter(text)
 
         if fm is None:
@@ -139,7 +152,8 @@ def main() -> int:
         problems.append(f"[error] {root}: нет каталога wiki/")
     check_ttl(root, problems)
 
-    print(f"layer-lint: {root}")
+    # Первая строка — явный статус: онбординг (шаг 0) судит по 🔴/🟢, а не по числам.
+    print(f"{'🟢 OK' if not problems else '🔴 ПРОБЛЕМЫ'} — layer-lint: {root}")
     if not problems:
         print("OK: проблем не найдено")
         return 0

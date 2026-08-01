@@ -5,7 +5,8 @@
 #   ./bootstrap.sh /path/to/project           установка (не трогает уже существующее)
 #   ./bootstrap.sh /path/to/project --force    переустановка kit-части с бэкапом (.bak-<время>)
 #
-# Требования: bash + GNU coreutils (Linux/macOS; Windows — через WSL/Git Bash).
+# Требования: bash + POSIX-утилиты (find/sed/awk/cp); Linux и macOS одинаково.
+#             Windows — через WSL/Git Bash.
 set -euo pipefail
 
 KIT_DIR="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
@@ -84,14 +85,78 @@ if [[ ! -f "$TARGET/workspace/incidents/index.md" ]]; then
   echo "==> Создан workspace/incidents/ (журнал разбора, счётчики по нулям)"
 fi
 
-# 5. Конституция в корень
+# 4c. Исключение из TTL для журнала инцидентов. layer-lint читает .ttl-keep В КОРНЕ СЛОЯ
+#     (workspace/.ttl-keep) и сверяет имя записи с именем файла/папки — формат «имя — причина».
+if [[ ! -f "$TARGET/workspace/.ttl-keep" ]]; then
+  cat > "$TARGET/workspace/.ttl-keep" <<'EOF'
+# Осознанные исключения из TTL слоя workspace/ — по строке на запись.
+# Формат: <имя файла или папки> — <причина>
+incidents — журнал разбора инцидентов, живой лог практики (скилл razbor)
+EOF
+  echo "==> Создан workspace/.ttl-keep (incidents/ выведен из-под TTL)"
+elif ! grep -q '^incidents' "$TARGET/workspace/.ttl-keep"; then
+  printf 'incidents — журнал разбора инцидентов, живой лог практики (скилл razbor)\n' \
+    >> "$TARGET/workspace/.ttl-keep"
+  echo "==> В workspace/.ttl-keep добавлена запись incidents"
+fi
+
+# 4d. Заглушки слоя raw/: на них ссылается онбординг конституции (raw/access.md)
+#     и правила распространения (raw/decisions_log.md). Секретов здесь нет и быть не должно.
+RAW_SEEDED=0
+if [[ ! -f "$TARGET/raw/access.md" ]]; then
+  RAW_SEEDED=1
+  cat > "$TARGET/raw/access.md" <<'EOF'
+# Доступы
+
+Что где лежит и КАК получить доступ. Сами ключи, пароли и токены сюда НЕ пишем —
+только окружение или менеджер секретов (правило «Секреты» в конституции).
+
+| Ресурс | Где получить доступ | У кого спросить |
+|---|---|---|
+| _(например: тестовый стенд)_ | _(менеджер секретов / переменные окружения)_ | _(владелец проекта)_ |
+EOF
+fi
+if [[ ! -f "$TARGET/raw/decisions_log.md" ]]; then
+  RAW_SEEDED=1
+  cat > "$TARGET/raw/decisions_log.md" <<'EOF'
+# Журнал решений
+
+Дата + что решили + почему. Слой `raw/` immutable: записи только добавляем, не переписываем.
+
+## YYYY-MM-DD — <кратко суть решения>
+- Контекст:
+- Решили:
+- Почему (и что рассматривали как альтернативу):
+EOF
+fi
+[[ $RAW_SEEDED == 1 ]] && echo "==> Слой raw/ засеян: access.md (без секретов) + decisions_log.md"
+
+# 5. Конституция в корень.
+# Предупреждаем, только если на месте ЧУЖОЙ CLAUDE.md: при повторной установке там лежит
+# конституция набора (маркер — заголовок §2), и это не повод пугать.
+CLAUDE_MD_SKIPPED=0
+if [[ -e "$TARGET/CLAUDE.md" && $FORCE == 0 ]] \
+   && ! grep -q 'Метод: 4 слоя' "$TARGET/CLAUDE.md" 2>/dev/null; then
+  CLAUDE_MD_SKIPPED=1
+fi
 copy_item "$KIT_DIR/CLAUDE.md" "$TARGET/CLAUDE.md"
+if [[ $CLAUDE_MD_SKIPPED == 1 ]]; then
+  echo "⚠️  ВНИМАНИЕ: в проекте уже есть свой CLAUDE.md — конституция набора НЕ установлена."
+  echo "    Claude Code будет читать твой файл; правил набора в нём нет."
+  echo "    Варианты:"
+  echo "      • перезаписать с бэкапом:  ./bootstrap.sh \"$TARGET\" --force"
+  echo "      • слить вручную: исходник — $KIT_DIR/CLAUDE.md"
+fi
 
 # 6. Подстановка {{KIT_ROOT}} (в Claude-раскладке — пусто: всё в корне)
+# Чужой CLAUDE.md (если установка его пропустила) не трогаем вообще.
+SUBST_PATHS=("$TARGET/method" "$TARGET/tools" "$TARGET/.claude" "$TARGET/wiki/meta")
+[[ $CLAUDE_MD_SKIPPED == 0 ]] && SUBST_PATHS+=("$TARGET/CLAUDE.md")
 while IFS= read -r -d '' f; do
-  sed -i "s#{{KIT_ROOT}}#${KIT_ROOT_VALUE}#g" "$f"
-done < <(find "$TARGET/method" "$TARGET/tools" "$TARGET/.claude" "$TARGET/CLAUDE.md" \
-              "$TARGET/wiki/meta" -type f -name '*.md' -print0 2>/dev/null)
+  # sed -i.bak + rm — переносимая форма: её одинаково понимают GNU sed (Linux) и BSD sed (macOS),
+  # тогда как голый `sed -i` есть только в GNU и на macOS падает.
+  sed -i.bak "s#{{KIT_ROOT}}#${KIT_ROOT_VALUE}#g" "$f" && rm -f "$f.bak"
+done < <(find "${SUBST_PATHS[@]}" -type f -name '*.md' -print0 2>/dev/null)
 # Страховка прав: git хранит флаг исполнения, но копирование/архивы/Windows его теряют.
 # Дефект 2026-07-29: layer-lint.py приехал из репозитория без +x и не запускался
 # после установки — заявленный инструмент был на месте, но не работал.
@@ -116,25 +181,58 @@ if [[ "${ans:-N}" =~ ^[Yy]$ ]]; then
   read -r -p "  {{OWNER}} (владелец проекта):    " V_OWNER
   read -r -p "  {{ORCHESTRATOR}} (главный агент): " V_ORCH
   read -r -p "  {{STACK}} (техстек):             " V_STACK
+  PH_PATHS=("$TARGET/.claude" "$TARGET/method")
+  [[ $CLAUDE_MD_SKIPPED == 0 ]] && PH_PATHS+=("$TARGET/CLAUDE.md")
   while IFS= read -r -d '' f; do
-    sed -i \
+    sed -i.bak \
       -e "s|{{PROJECT}}|${V_PROJECT}|g" \
       -e "s|{{OWNER}}|${V_OWNER}|g" \
       -e "s|{{ORCHESTRATOR}}|${V_ORCH}|g" \
-      -e "s|{{STACK}}|${V_STACK}|g" "$f"
-  done < <(find "$TARGET/.claude" "$TARGET/method" "$TARGET/CLAUDE.md" \
-                -type f -name '*.md' ! -path '*/example-*' -print0)
-  echo "==> Плейсхолдеры проставлены"
+      -e "s|{{STACK}}|${V_STACK}|g" "$f" && rm -f "$f.bak"
+  done < <(find "${PH_PATHS[@]}" -type f -name '*.md' ! -path '*/example-*' -print0)
+  # Тот же ответ про стек кладём в §5 «Технический стек», чтобы не описывать стек дважды.
+  # Только если раздел ещё пуст (одни комментарии) — иначе повторный запуск дописал бы стек второй раз.
+  if [[ -n "${V_STACK:-}" && $CLAUDE_MD_SKIPPED == 0 ]] \
+     && ! awk '/^## 5\. Технический стек$/ {s=1; next}
+               s && /^## / {s=0}
+               s && NF && $0 !~ /^<!--/ {f=1}
+               END {exit !f}' "$TARGET/CLAUDE.md"; then
+    STACK_VALUE="$V_STACK" awk '
+      { print }
+      /^## 5\. Технический стек$/ && !seen { print ""; print ENVIRON["STACK_VALUE"]; seen = 1 }
+    ' "$TARGET/CLAUDE.md" > "$TARGET/CLAUDE.md.tmp" && mv "$TARGET/CLAUDE.md.tmp" "$TARGET/CLAUDE.md"
+    echo "==> Плейсхолдеры проставлены (стек проставлен и в §5 «Технический стек»)"
+  else
+    echo "==> Плейсхолдеры проставлены"
+  fi
 else
   echo "==> Плейсхолдеры оставлены как есть — заменишь вручную позже"
+fi
+
+# 9. Отчёт линтера: шаг 0 онбординга смотрит именно в workspace/lint-report.md.
+#    Планировщик ставится отдельно (tools/README.md), поэтому кладём реальный разовый прогон.
+if [[ ! -f "$TARGET/workspace/lint-report.md" ]]; then
+  if command -v python3 >/dev/null 2>&1; then
+    { python3 "$TARGET/tools/lint/layer-lint.py" "$TARGET" || true; } > "$TARGET/workspace/lint-report.md"
+  else
+    echo "⚪ линтер не запускался: нет python3" > "$TARGET/workspace/lint-report.md"
+  fi
+  printf '\n— разовый прогон при установке. Ежедневный планировщик НЕ настроен: см. tools/README.md.\n' \
+    >> "$TARGET/workspace/lint-report.md"
+  echo "==> Создан workspace/lint-report.md (разовый прогон; планировщик ставится отдельно)"
 fi
 
 echo
 echo "Готово. Дальше:"
 echo "  1. Открой $TARGET в Claude Code."
-echo "  2. CLAUDE.md загрузится сам; субагенты доступны в .claude/agents/."
+if [[ $CLAUDE_MD_SKIPPED == 1 ]]; then
+  echo "  2. ⚠️ CLAUDE.md набора НЕ установлен (в проекте уже был свой) — слей вручную или --force."
+  echo "     Субагенты доступны в .claude/agents/."
+else
+  echo "  2. CLAUDE.md загрузится сам; субагенты доступны в .claude/agents/."
+fi
 echo "  3. Скажи: «прочитай CLAUDE.md и method/, представься по роли оркестратора»."
-echo "  4. Заполни §5 (стек) и §7 (статус) в CLAUDE.md под свой проект."
+echo "  4. Дополни в CLAUDE.md §5 «Технический стек» (детали) и §6 «Субагенты» (под свой состав)."
 echo
 echo "Хардгейты (опционально; bash + GNU coreutils, на Windows — WSL/Git Bash):"
 echo "  • pre-commit-hook в рабочей копии кода (симлинк или копия файла на Windows):"

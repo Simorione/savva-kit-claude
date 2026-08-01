@@ -9,27 +9,40 @@
 > синтаксис и утилиты). Хуки подключаются симлинком в `.git/hooks` — на Windows используй
 > копию файла вместо симлинка.
 >
-> Команды ниже запускаются **из корня проекта**. `{{KIT_ROOT}}` — префикс до каталога набора
-> (после `bootstrap.sh` он уже подставлен: пусто для Claude-раскладки, `.savva-kit/` для Codex).
+> Команды ниже запускаются **из корня проекта**, пути в них — относительно него. В исходниках
+> набора перед `tools/`/`method/` стоит подстановочный маркер каталога набора; `bootstrap.sh`
+> заменяет его при установке, и в этой раскладке он пустой — набор ложится прямо в корень
+> проекта, так что рабочий путь выглядит просто `tools/lint/layer-lint.py`.
+
+Полный состав каталога после установки (что делает каждый хук — в таблице ниже):
 
 ```
 tools/
-├── hooks/pre-commit-guard.sh   ← git-hook: секреты + запретные файлы + порог диффа
-├── hooks/publish-guard.py      ← Claude Code хук: блокирует git push/publish без обхода-флага
-├── hooks/wiki-write-guard.py   ← Claude Code хук: в wiki/ пишет только wiki-maintainer
-├── hooks/raw-source-guard.py   ← Claude Code хук: raw/source/ неприкосновенно, без обхода
-├── hooks/dotoshnost-reminder.sh← Claude Code хук: напоминание о полном контуре на «дорогих» правках
-├── hooks/evals-reminder.sh     ← Claude Code хук: требует прогон AGENT-EVALS.md после правки роли
-├── hooks/knowledge-inject.py   ← Claude Code хук: впрыск фактов из tools/knowledge/ в контекст
-├── hooks/handoff-artifact-guard.py ← Claude Code хук: исходящая MR-ссылка без цели / в прод — блок
-├── hooks/smoke-hooks.py        ← прогон всех зарегистрированных хуков «как харнес» (ловит мёртвый сторож)
-├── hooks/hookutil.py           ← общий модуль сторожей (strip_heredocs)
-├── knowledge/kb.py             ← версионируемый реестр проверенных фактов (facts.jsonl рядом)
-├── agent-run.sh                ← честный статус ОТВЯЗАННЫХ фоновых прогонов (start/status/list/stop)
-├── gates/freshness-check.sh    ← гейт: граф/аудит не старше кода (вика — мягкий WARN)
-├── gates/CLOSING-GATES.md      ← чек-лист объективных проверок перед закрытием фичи
-├── lint/layer-lint.py          ← линтер вики и слоёв без LLM (фронтматтер/ссылки/TTL/сироты)
-└── evals/AGENT-EVALS.md        ← эталонные кейсы для ролей после правки промптов
+├── install-hooks.py             ← регистрирует хуки в .claude/settings.json проекта (идемпотентно)
+├── agent-run.sh                 ← честный статус ОТВЯЗАННЫХ фоновых прогонов (start/status/list/stop)
+├── hooks/
+│   ├── pre-commit-guard.sh      ← git-hook: секреты + запретные файлы + порог диффа
+│   ├── publish-guard.py         ← блокирует git push / publish / deploy без обхода-флага
+│   ├── bash-write-guard.py      ← закрывает обход файловых сторожей через Bash (sed -i, tee, cp/mv/rm)
+│   ├── wiki-write-guard.py      ← в wiki/ пишет только wiki-maintainer
+│   ├── raw-source-guard.py      ← raw/source/ неприкосновенно, без обхода
+│   ├── impossibility-guard.py   ← «невозможно» в журнал разбора — только с протоколом пробы
+│   ├── knowledge-inject.py      ← впрыск фактов из tools/knowledge/ в контекст по триггеру
+│   ├── dotoshnost-reminder.sh   ← напоминание о полном контуре на «дорогих» правках
+│   ├── evals-reminder.sh        ← требует прогон AGENT-EVALS.md после правки роли
+│   ├── digest-reminder.py       ← недельный дайджест сигналов и срабатываний
+│   ├── error-signal.py          ← сбор сигналов об ошибках в workspace/incidents/
+│   ├── claim-guard.py           ← блокирует суждение о сущности с паспортом без вызова инструментов
+│   ├── report-guard.py          ← блокирует отчёт субагента «всё зелёное» при нуле прогонов
+│   ├── handoff-artifact-guard.py← исходящая MR-ссылка без целевой ветки / в прод — блок
+│   ├── smoke-hooks.py           ← прогон всех зарегистрированных хуков «как харнес» (ловит мёртвый сторож)
+│   ├── hooklog.py               ← учёт срабатываний (hits.jsonl создаётся рядом при первой работе)
+│   └── hookutil.py              ← общий модуль сторожей (strip_heredocs)
+├── knowledge/kb.py              ← версионируемый реестр проверенных фактов (facts.jsonl рядом)
+├── gates/freshness-check.sh     ← гейт: граф/аудит не старше кода (вика — мягкий WARN)
+├── gates/CLOSING-GATES.md       ← чек-лист объективных проверок перед закрытием фичи
+├── lint/layer-lint.py           ← линтер вики и слоёв без LLM (фронтматтер/ссылки/TTL/сироты)
+└── evals/AGENT-EVALS.md         ← эталонные кейсы для ролей после правки промптов
 ```
 
 ## Установка
@@ -38,11 +51,24 @@ tools/
 
 ```bash
 chmod +x <PROJECT>/{{KIT_ROOT}}tools/hooks/pre-commit-guard.sh
-# симлинк (Linux/macOS) — или просто скопируй файл в .git/hooks/pre-commit на Windows:
-ln -sf <PROJECT>/{{KIT_ROOT}}tools/hooks/pre-commit-guard.sh .git/hooks/pre-commit
+# симлинк с АБСОЛЮТНЫМ путём цели (Linux/macOS), запуск из корня рабочей копии:
+ln -sf "<PROJECT>/{{KIT_ROOT}}tools/hooks/pre-commit-guard.sh" .git/hooks/pre-commit
+# проверь, что ссылка живая (мёртвую git молча игнорирует — гейта просто нет):
+test -e .git/hooks/pre-commit && echo OK || echo "МЁРТВЫЙ СИМЛИНК"
 ```
 
-Подстрой `MAX_FILES` и список исключений под свой проект.
+⚠️ **Относительный путь считается от `.git/hooks/`, а не от корня проекта.** `ln -sf
+./{{KIT_ROOT}}tools/hooks/pre-commit-guard.sh .git/hooks/pre-commit` создаст мёртвую ссылку,
+git её тихо пропустит, и коммит с секретом пройдёт без единого сообщения. Рабочие варианты:
+абсолютный путь (выше) или относительный с подъёмом на два уровня —
+`ln -sf ../../{{KIT_ROOT}}tools/hooks/pre-commit-guard.sh .git/hooks/pre-commit`.
+На Windows (без симлинков) — просто скопируй файл в `.git/hooks/pre-commit`.
+
+**Настройка порогов.** Порог диффа — переменная `MAX_FILES` в шапке
+`{{KIT_ROOT}}tools/hooks/pre-commit-guard.sh`; легитимные исключения из списка запретных файлов
+добавляются там же, в блоке «Запретные файлы», через `grep -v`. Важно: при установке **симлинком**
+настройка одна на все репозитории, куда ведёт этот симлинк — правка `MAX_FILES` меняет порог сразу
+везде. Нужны разные пороги на разных репозиториях — ставь **копией** файла, а не ссылкой.
 
 **layer-lint** — вручную или по расписанию (из корня проекта):
 
@@ -56,6 +82,12 @@ python3 {{KIT_ROOT}}tools/lint/layer-lint.py project/x  # конкретный �
 ```bash
 bash {{KIT_ROOT}}tools/gates/freshness-check.sh
 ```
+
+⚠️ **Гейт осмыслен только в git-репозитории с историей.** Точка отсчёта — дата последнего коммита
+кода (`git log -1`). Если проект ещё не репозиторий (обычное состояние сразу после установки) или
+в нём нет ни одного коммита, отсчёт равен нулю, все опоры оказываются «не старше кода», и гейт
+даёт **ложный зелёный** — `ИТОГ: OK` с датами `1970-01-01`. Увидел 1970 — верь не вердикту, а
+датам: гейт нечего сравнивать. Сначала `git init` + первый коммит, потом гейт как критерий.
 
 **agent-run.sh / kb.py** — не нужно ставить: работают сразу из установленного места, состояние
 (`tools/runs/`) и факты (`tools/knowledge/facts.jsonl`) создаются при первом использовании.
@@ -71,13 +103,22 @@ python3 {{KIT_ROOT}}tools/knowledge/kb.py add tool:demo "пример факта
 см. выше) работают через встроенный механизм хуков Claude Code. **`bootstrap.sh` регистрирует
 их в `.claude/settings.json` автоматически** — через `tools/install-hooks.py`: merge идемпотентен,
 существующие настройки не затираются, перед изменением делается бэкап. Повторный запуск ничего
-не дублирует. Поставить руками (или в другой проект):
+не дублирует. Перерегистрировать руками (например после ручной правки `settings.json`):
 
 ```
 python3 tools/install-hooks.py /path/to/project
 ```
 
-Что делает каждый (подробности и обоснование — в шапке каждого файла):
+**Условие:** скрипт регистрирует хуки по путям `<project>/tools/hooks/*`, поэтому сам набор
+должен уже лежать в ЦЕЛЕВОМ проекте — иначе он выходит с ошибкой
+`нет <project>/tools/hooks — сначала разверни tools/` и ничего не меняет. Раскатать набор на
+другой проект — это `bootstrap.sh /path/to/project` (он и скопирует `tools/`, и вызовет
+`install-hooks.py` сам); отдельный запуск `install-hooks.py` нужен только поверх уже
+развёрнутого набора.
+
+Что делает каждый (подробности и обоснование — в шапке каждого файла).
+**13 скриптов и 17 регистраций** — часть сторожей стоит сразу на нескольких событиях; сверить
+фактическое состояние можно прогоном `python3 tools/hooks/smoke-hooks.py` (см. ниже):
 
 | Точка | Хук | Что делает | Обход |
 |---|---|---|---|
@@ -92,8 +133,9 @@ python3 tools/install-hooks.py /path/to/project
 | UserPromptSubmit + Stop | `error-signal.py` | Ловит сигналы «ошибка случилась» (владелец указал / агент признал) в `workspace/incidents/signals.jsonl` для пакетного разбора | пассивный сбор |
 | Stop | `claim-guard.py` | Блокирует ответ, где упомянута сущность с паспортом в реестре знаний, а инструментов в ходе не вызывалось — суждение без опоры | сверься с паспортом и ответь заново; одно предупреждение на сущность за сессию |
 | SubagentStop | `report-guard.py` | Отчёт субагента «прогнал/всё зелёное» при нуле Bash-вызовов в его транскрипте блокируется: прогони или напиши «не прогонял» | честная формулировка «сделано, не проверено» проходит |
+| Stop + SubagentStop | `handoff-artifact-guard.py` | Блокирует ответ со ссылкой на создание merge/pull request, если в ссылке **не задана целевая ветка** (хостинг подставит свою, обычно `main` = прод) или целью указан `main`/`master`. Проверяется артефакт, который нажмёт владелец, а не намерение в прозе | допиши целевую ветку в саму ссылку явно (напр. `&merge_request%5Btarget_branch%5D=dev`); на прод — только с уже полученным согласием владельца |
 | UserPromptSubmit | `digest-reminder.py` | Недельный дайджест: раз в 7 дней первым сообщением сессии — неразобранные сигналы, срабатывания сторожей за неделю, молчащие механизмы, просроченные факты. Замыкает контур «сбор → чтение → решение». Если сказать нечего — молчит совсем | пассивное напоминание раз в неделю |
-| UserPromptSubmit + PreToolUse/Task + PreToolUse/Read\|Grep | `knowledge-inject.py` | Впрыскивает факты из `tools/knowledge/facts.jsonl` в контекст по совпадению триггера. Триггеры фактов должны включать ИМЕНА ФАЙЛОВ КОДА, где живёт сущность | молчит, если фактов нет |
+| UserPromptSubmit + PreToolUse/Task\|Read\|Grep | `knowledge-inject.py` | Впрыскивает факты из `tools/knowledge/facts.jsonl` в контекст по совпадению триггера. Триггеры фактов должны включать ИМЕНА ФАЙЛОВ КОДА, где живёт сущность | молчит, если фактов нет |
 
 **Учёт срабатываний.** Каждый хук пишет попадание в `tools/hooks/hits.jsonl` (модуль `hooklog.py`).
 Сводка: `python3 tools/hooks/hooklog.py stats [--days N]` — счётчики по хукам плюс список
@@ -106,8 +148,24 @@ python3 tools/install-hooks.py /path/to/project
 из письма/файла/веба фактом не становится; `review_after` (по умолчанию +90 дней) — просроченные
 факты показывает `kb.py review`, ложная запись не живёт вечно.
 
-Проверить, что хук реально сработал (не просто «файл лежит») — подать ему на stdin реалистичный
-JSON hook-input вручную, см. `RELEASING.md` п.4.
+**Проверить, что сторожа живы** (а не просто «файлы лежат») — прогнать смоук: он берёт хуки из
+`.claude/settings.json` и зовёт каждый так же, как харнес (`sh -c`), с пустым payload:
+
+```bash
+python3 tools/hooks/smoke-hooks.py     # exit 0 = все зарегистрированные хуки запускаются
+```
+
+Смоук ловит именно мёртвых сторожей: файла нет, потерян бит `+x` (ручной `python3 <хук>` этого
+не видит — интерпретатор игнорирует права), падение с Traceback, битый `settings.json`. Заодно
+перечисляет сирот — скрипт лежит в `tools/hooks/`, но нигде не зарегистрирован.
+
+Что конкретный сторож блокирует **именно то, что нужно**, проверяется реалистичным hook-input на
+stdin. Пример (ожидаем в ответе `"permissionDecision": "deny"`):
+
+```bash
+printf '{"tool_name":"Bash","tool_input":{"command":"git push origin main"}}' \
+  | python3 tools/hooks/publish-guard.py
+```
 
 ## Ритуал самоочистки (ежедневный отчёт)
 
@@ -118,7 +176,7 @@ JSON hook-input вручную, см. `RELEASING.md` п.4.
 # ~/.config/systemd/user/layer-lint.service
 [Service]
 Type=oneshot
-ExecStart=/bin/sh -c 'cd ПРОЕКТ && python3 {{KIT_ROOT}}tools/lint/layer-lint.py > workspace/lint-report.md 2>&1'
+ExecStart=/bin/sh -c 'cd ПРОЕКТ && python3 {{KIT_ROOT}}tools/lint/layer-lint.py > workspace/lint-report.md 2>&1 || true'
 
 # ~/.config/systemd/user/layer-lint.timer
 [Timer]
@@ -132,4 +190,11 @@ WantedBy=timers.target
 systemctl --user enable --now layer-lint.timer
 ```
 
-На cron — эквивалент: `0 6 * * * cd ПРОЕКТ && python3 {{KIT_ROOT}}tools/lint/layer-lint.py > workspace/lint-report.md 2>&1`.
+`|| true` в `ExecStart` обязателен: `layer-lint.py` возвращает **1, как только нашёл хоть одну
+проблему** (а находить их — его работа: просроченный TTL, сироты, битые ссылки появляются сами по
+себе), и без него юнит будет уходить в `failed` в первый же такой день. Отчёт
+при этом создаётся, но `systemctl --user status layer-lint` показывает ошибку, и настоящую поломку
+планировщика в этом шуме уже не видно. Альтернатива вместо `|| true` — `SuccessExitStatus=0 1`
+в секции `[Service]`.
+
+На cron — эквивалент: `0 6 * * * cd ПРОЕКТ && python3 {{KIT_ROOT}}tools/lint/layer-lint.py > workspace/lint-report.md 2>&1 || true`.

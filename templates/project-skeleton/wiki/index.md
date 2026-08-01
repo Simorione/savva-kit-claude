@@ -1,6 +1,6 @@
 # Wiki Index — {{PROJECT}}
 
-SSOT проекта. Пишет сюда только роль `wiki-maintainer` (см. `.savva-kit/agents/wiki-maintainer.md`).
+SSOT проекта. Пишет сюда только роль `wiki-maintainer` (см. `.claude/agents/wiki-maintainer.md`).
 
 ## Домены
 

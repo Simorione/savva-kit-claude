@@ -21,7 +21,7 @@ savva-kit-claude/
 ├── INSTALL.md                ← ручная установка + как это работает в Claude Code
 │
 ├── .claude/
-│   ├── agents/               ← 9 субагентов (готовые, с YAML-шапками tools/model)
+│   ├── agents/               ← 9 субагентов (YAML-шапка: name/description/tools; model — не у всех)
 │   │   ├── engineer-architect.md   ← инженер-архитектор (код/БД/API)
 │   │   ├── frontend-dev.md         ← фронтендер кабинета
 │   │   ├── sanitar.md              ← санитар-эколог кода (read-only)
@@ -45,11 +45,16 @@ savva-kit-claude/
 │   └── 10-razbor.md          ← философия разбора инцидентов (post-mortem без ложных «сделано»)
 │
 ├── tools/                    ← механические хардгейты (их нельзя «уговорить»)
-│   ├── hooks/pre-commit-guard.sh   ← git-hook: секреты + запретные файлы + порог диффа
-│   ├── hooks/publish-guard.py · wiki-write-guard.py · raw-source-guard.py
-│   │   ← Claude Code хуки: no-push, вика только через wiki-maintainer, raw/source/ неприкосновенно
-│   ├── hooks/dotoshnost-reminder.sh · evals-reminder.sh · knowledge-inject.py
-│   │   ← напоминание о полном контуре, гейт evals, впрыск фактов из реестра
+│   ├── hooks/                ← 13 хуков Claude Code + git-hook pre-commit-guard.sh.
+│   │   ← Полный список и что делает каждый — `tools/README.md`. Основные:
+│   │     publish-guard.py (no-push), wiki-write-guard.py · raw-source-guard.py
+│   │     (в wiki/ пишет только wiki-maintainer, raw/source/ неприкосновенно),
+│   │     bash-write-guard.py (те же пути, но через Bash: sed -i, cp/mv/rm, tee —
+│   │     именно он чаще всего и остановит обычную команду), dotoshnost-reminder.sh ·
+│   │     evals-reminder.sh (контур, гейт evals), knowledge-inject.py (впрыск фактов)
+│   ├── hooks/smoke-hooks.py  ← прогон зарегистрированных хуков: живы или лежат мёртвым грузом
+│   ├── install-hooks.py      ← регистрация хуков в .claude/settings.json (идемпотентно)
+│   ├── README.md             ← требования к окружению, таблица всех хуков, установка
 │   ├── knowledge/kb.py       ← версионируемый реестр проверенных фактов
 │   ├── agent-run.sh          ← честный статус отвязанных фоновых прогонов
 │   ├── gates/freshness-check.sh · gates/CLOSING-GATES.md
@@ -65,17 +70,20 @@ savva-kit-claude/
 ## Быстрый старт (2 минуты)
 
 ```bash
-git clone <этот-репозиторий> && cd savva-kit-claude
+git clone https://github.com/Simorione/savva-kit-claude.git && cd savva-kit-claude
 ./bootstrap.sh /путь/к/твоему/проекту   # развернёт CLAUDE.md, .claude/, method/, tools/, 4-слойку
 ```
 
-> **Окружение:** `bootstrap.sh` и хардгейты в `tools/` требуют **bash + GNU coreutils** и Python
-> 3.10+ (Linux/macOS). На **Windows** — через **WSL** или **Git Bash**, не PowerShell. Подробнее —
-> `tools/README.md`.
+> **Окружение:** `bootstrap.sh` и хардгейты в `tools/` требуют **bash + GNU coreutils** (в т.ч.
+> GNU `sed`: скрипт зовёт `sed -i` без суффикса — BSD sed на macOS такой формы не понимает) и
+> **Python 3.10+** (без него хуки не зарегистрируются). Это **Linux**, либо **macOS с
+> GNU-утилитами** (`brew install gnu-sed coreutils` + их `gnubin` в `PATH`). На **Windows** —
+> через **WSL** или **Git Bash**, не PowerShell. Подробнее — `tools/README.md`.
 
 Открой проект в **Claude Code**. `CLAUDE.md` загрузится автоматически, субагенты станут
 доступны. Скажи: **«прочитай CLAUDE.md и method/, представься по роли оркестратора»**. Затем
-заполни в `CLAUDE.md` §5 (стек) и §7 (статус) под свой проект.
+заполни в `CLAUDE.md` §5 «Технический стек» — он поставляется пустым — и пройдись по §7
+«Онбординг новой сессии», подправив пути под свой проект.
 
 ## Как это работает в Claude Code
 
@@ -88,13 +96,17 @@ git clone <этот-репозиторий> && cd savva-kit-claude
 - **4-слойка** `raw/ inbox/ workspace/ wiki/` — как ведётся знание проекта.
 - **Хуки Claude Code** (`tools/hooks/`) переводят часть правил из памяти агента в харнесс —
   no-push, вика только через `wiki-maintainer`, напоминание о контуре и гейте evals больше не
-  держатся на том, что агент вспомнит. Регистрация — `tools/README.md`.
+  держатся на том, что агент вспомнит. Регистрируются автоматически при `bootstrap.sh`
+  (в `.claude/settings.json`), проверка — `python3 tools/hooks/smoke-hooks.py`.
 
 ## Ключевая механика — контур проверки
 
 Крупная/денежная фича **не закрыта**, пока её не проверил тот, **кто её не писал**: субагенты
-`sanitar` (экология) → `auditor-sec` (деньги/доступы) → `revizor` (связность). Все три —
-**read-only** (нет Write/Edit в `tools` — это защита от «проверяющий сам и починил, не подумав»).
+`sanitar` (экология) → `auditor-sec` (деньги/доступы) → `revizor` (связность). Ни у одной из трёх
+ролей нет `Write`/`Edit` в `tools` — это защита от «проверяющий сам и починил, не подумав».
+Полностью read-only по инструментам только `auditor-sec` (`Read, Glob, Grep`); у `sanitar` и
+`revizor` есть `Bash` для прогонов — механически им закрыты `wiki/` и `raw/source/` (хук
+`bash-write-guard.py`), остальное держится на промпте роли.
 Глубина проверки — по градации 🔴🟡🟢 (`method/05-gradation.md`). Это и есть суть философии:
 скорость ИИ без накопления долга и дыр.
 
