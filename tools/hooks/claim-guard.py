@@ -60,30 +60,38 @@ def already_warned(session, keys):
         return True          # не смогли отследить — лучше промолчать
 
 
+# Ответ на вопрос хука всегда лежит в ХВОСТЕ транскрипта (текущий ход), а файл
+# растёт до сотен МБ. Чтение его целиком в память на каждом Stop даёт пик RSS
+# в сотни МБ — реальный кандидат в OOM. Поэтому читаем только хвост файла.
+TAIL_BYTES = 4 * 1024 * 1024
+
+
 def tool_calls_in_turn(transcript_path):
     """Сколько вызовов инструментов было после последнего сообщения человека."""
     if not transcript_path or not os.path.exists(transcript_path):
         return None                      # не смогли определить → не блокируем
     try:
-        records = []
-        with open(transcript_path, encoding="utf-8", errors="replace") as f:
-            for line in f:
-                try:
-                    records.append(json.loads(line))
-                except Exception:
-                    continue
+        size = os.path.getsize(transcript_path)
+        with open(transcript_path, "rb") as f:
+            if size > TAIL_BYTES:
+                f.seek(size - TAIL_BYTES)
+                f.readline()             # выравнивание на границу строки
+            tail = f.read().decode("utf-8", errors="replace")
     except OSError:
         return None
 
     # Идём с конца до последнего сообщения ЧЕЛОВЕКА (не tool_result).
     calls = 0
-    for rec in reversed(records):
+    found_human = False
+    for line in reversed(tail.splitlines()):
+        try:
+            rec = json.loads(line)
+        except Exception:
+            continue
         t = rec.get("type")
         if t == "user":
-            origin = rec.get("origin") or {}
-            content = (rec.get("message") or {}).get("content")
-            is_human = origin.get("kind") == "human"
-            if is_human:
+            if (rec.get("origin") or {}).get("kind") == "human":
+                found_human = True
                 break
             # tool_result — часть текущего хода, продолжаем
             continue
@@ -92,6 +100,8 @@ def tool_calls_in_turn(transcript_path):
             if isinstance(content, list):
                 calls += sum(1 for b in content
                              if isinstance(b, dict) and b.get("type") == "tool_use")
+    if not found_human and size > TAIL_BYTES:
+        return None                      # ход длиннее хвоста — не рискуем судить
     return calls
 
 

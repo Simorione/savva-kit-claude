@@ -28,8 +28,8 @@ HOOKS_LAYOUT = [
     ("PostToolUse", "Edit|Write", ["evals-reminder.sh", "dotoshnost-reminder.sh"]),
     ("PostToolUseFailure", None, ["error-signal.py"]),
     ("UserPromptSubmit", None, ["knowledge-inject.py", "error-signal.py", "digest-reminder.py"]),
-    ("Stop", None, ["error-signal.py", "claim-guard.py"]),
-    ("SubagentStop", None, ["report-guard.py"]),
+    ("Stop", None, ["error-signal.py", "claim-guard.py", "handoff-artifact-guard.py"]),
+    ("SubagentStop", None, ["report-guard.py", "handoff-artifact-guard.py"]),
 ]
 
 

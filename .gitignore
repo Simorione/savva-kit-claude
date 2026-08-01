@@ -13,3 +13,8 @@ graphify-out/
 
 __pycache__/
 *.pyc
+
+# рантайм-логи хуков (генерятся при работе, не распространяются)
+tools/hooks/hits.jsonl
+tools/hooks/*.jsonl
+tools/hooks/.digest-stamp

@@ -37,6 +37,7 @@ KNOWN_HOOKS = [
     "publish-guard", "bash-write-guard", "wiki-write-guard", "raw-source-guard",
     "impossibility-guard", "claim-guard", "knowledge-inject", "error-signal",
     "evals-reminder", "dotoshnost-reminder", "report-guard", "digest-reminder",
+    "handoff-artifact-guard",
 ]
 
 
@@ -110,8 +111,10 @@ def main():
     cmd = sys.argv[1]
     if cmd == "hit":
         if len(sys.argv) < 4:
-            sys.exit("hooklog.py hit <hook> <action> [detail]")
-        log_hit(sys.argv[2], sys.argv[3], sys.argv[4] if len(sys.argv) > 4 else "")
+            sys.exit("hooklog.py hit <hook> <action> [detail] [session]")
+        log_hit(sys.argv[2], sys.argv[3],
+                sys.argv[4] if len(sys.argv) > 4 else "",
+                sys.argv[5] if len(sys.argv) > 5 else "")
     elif cmd == "stats":
         cmd_stats(sys.argv[2:])
     else:

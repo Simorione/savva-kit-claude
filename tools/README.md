@@ -21,6 +21,9 @@ tools/
 ├── hooks/dotoshnost-reminder.sh← Claude Code хук: напоминание о полном контуре на «дорогих» правках
 ├── hooks/evals-reminder.sh     ← Claude Code хук: требует прогон AGENT-EVALS.md после правки роли
 ├── hooks/knowledge-inject.py   ← Claude Code хук: впрыск фактов из tools/knowledge/ в контекст
+├── hooks/handoff-artifact-guard.py ← Claude Code хук: исходящая MR-ссылка без цели / в прод — блок
+├── hooks/smoke-hooks.py        ← прогон всех зарегистрированных хуков «как харнес» (ловит мёртвый сторож)
+├── hooks/hookutil.py           ← общий модуль сторожей (strip_heredocs)
 ├── knowledge/kb.py             ← версионируемый реестр проверенных фактов (facts.jsonl рядом)
 ├── agent-run.sh                ← честный статус ОТВЯЗАННЫХ фоновых прогонов (start/status/list/stop)
 ├── gates/freshness-check.sh    ← гейт: граф/аудит не старше кода (вика — мягкий WARN)

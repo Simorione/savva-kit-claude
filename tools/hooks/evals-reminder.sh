@@ -26,16 +26,21 @@ except Exception:
 
 [ -z "$path" ] && exit 0
 
-# Интересуют только промпты агентов, не архив и не бэкапы
-case "$path" in
+# Интересуют только промпты агентов, не архив и не бэкапы.
+# Путь резолвим через realpath ДО проверки маски: промпты агентов часто лежат
+# симлинками (общий каталог агентов ссылается на файлы внутри проекта). Правка
+# по канонической цели симлинка не совпадёт с маской и молча пройдёт мимо гейта —
+# иначе правку промпта можно закрыть без прогона эталонного набора.
+real=$(realpath "$path" 2>/dev/null || printf '%s' "$path")
+case "$real" in
   */.claude/agents/*.md) ;;
   *) exit 0 ;;
 esac
-case "$path" in
+case "$real" in
   */archive/*|*.backup-*|*.backup) exit 0 ;;
 esac
 
-agent=$(basename "$path" .md)
+agent=$(basename "$real" .md)
 
 "$(dirname "$0")/hooklog.py" hit evals-reminder remind "$agent" 2>/dev/null || true
 

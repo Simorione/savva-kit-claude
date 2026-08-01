@@ -31,6 +31,15 @@ try:
 except Exception:
     def log_hit(*a, **k): pass
 
+# Судим КОМАНДУ, а не данные heredoc'ов: иначе команда-анализатор с «git push»
+# в цитате внутри heredoc блокировалась бы как публикация. Вырезание heredoc
+# держим в общем модуле hookutil — единый канон для всех guard-хуков.
+try:
+    from hookutil import strip_heredocs
+except Exception:
+    def strip_heredocs(command):
+        return command
+
 BYPASS_VAR = "OWNER_APPROVED_PUBLISH"
 LOG_PATH = os.path.join(os.path.dirname(os.path.abspath(__file__)), "publish-guard.log")
 
@@ -142,7 +151,7 @@ def _mask_secrets(text):
     Аудит-лог обхода нужен, чтобы владелец видел ФАКТ публикации, а не чтобы
     хранить токены. Логировать команду целиком — значит писать секрет в файл,
     что прямо запрещено правилом «секреты только в окружение на лету».
-    Дефект найден 2026-07-29: реальный токен утёк в лог при первой же публикации.
+    Из практики: без этого реальный токен утекает в лог при первой же публикации.
     """
     import re as _re
     text = _re.sub(r'(github_pat_|ghp_|gho_|ghs_|ghu_|ghr_|glpat-|gldt-|sk-ant-|sk-|xox[baprs]-)[A-Za-z0-9_\-]{8,}',
@@ -153,12 +162,11 @@ def _mask_secrets(text):
 
 
 # Страховочная проверка по СЫРОЙ строке — fail-closed.
-# Дефект 2026-07-29: разбор режет команду по «;» без учёта кавычек, поэтому
-# `git -c credential.helper='!f(){ ...; ...; };f' push` разваливался на куски,
-# git переставал быть началом подкоманды, и хук молча пропускал реальный push.
-# Две публикации прошли мимо сторожа. Принцип теперь: при малейшем совпадении
-# в сыром тексте — блокируем. Ложная блокировка дешевле пропущенной публикации,
-# и у неё есть штатный обход маркером.
+# Причина: токенизатор режет команду по «;» без учёта кавычек, поэтому
+# `git -c credential.helper='!f(){ ...; ...; };f' push` разваливается на куски,
+# git перестаёт быть началом подкоманды, и хук молча пропускает реальный push.
+# Принцип: при малейшем совпадении в сыром тексте — блокируем. Ложная
+# блокировка дешевле пропущенной публикации, и у неё есть штатный обход маркером.
 RAW_FALLBACK = [
 
     (r'\bgit\b[\s\S]*?\bpush\b', 'git push'),
@@ -167,7 +175,7 @@ RAW_FALLBACK = [
     (r'\bglab\b[\s\S]*?\bmr\b[\s\S]*?\b(create|merge)\b', 'glab mr create/merge'),
     (r'\bnpm\s+publish\b', 'npm publish'),
     (r'\bdocker\b[\s\S]*?\bpush\b', 'docker push'),
-    # ── добавлено 2026-07-29 после проверки покрытия ──
+    # ── расширенное покрытие: переносы наружу, API, скрипты-обёртки, пакеты ──
     # Перенос файлов наружу: признак удалённости — user@host:path или протокол.
     (r'\b(rsync|scp|sftp)\b[\s\S]*?(\S+@\S+:|::|rsync://|ssh://)', 'перенос файлов на удалённый хост'),
     # Вызовы к API репозиториев: создание MR/PR, релизы, загрузка артефактов.
@@ -183,11 +191,38 @@ RAW_FALLBACK = [
 ]
 
 
+# Меняющие HTTP-вызовы: метод POST/PUT/PATCH/DELETE или передача тела/файла.
+# curl/wget без этих признаков — чтение (GET): статусы CI, списки MR.
+MUTATING_HTTP = re.compile(
+    r'(?:^|\s)(?:-X\s*|--request(?:\s+|=))(?:POST|PUT|PATCH|DELETE)\b'
+    r'|(?:^|\s)(?:-d|--data(?:-\w+)?|-F|--form|--upload-file|-T)\b'
+    r'|\bhttps?\s+(?:POST|PUT|PATCH|DELETE)\b',
+    re.I)
+
+
+QUOTED = re.compile(r"'[^']*'|\"[^\"]*\"")
+
+
 def raw_fallback_check(command):
+    # Совпадение ЦЕЛИКОМ внутри кавычек = данные (grep "git push" по вике,
+    # цитата правила в echo). Частично снаружи (git 'push' origin) — действие,
+    # блок остаётся; к тому же такие формы ловит classify() ещё до фолбэка.
+    spans = [(m.start(), m.end()) for m in QUOTED.finditer(command)]
     for pat, label in RAW_FALLBACK:
         m = re.search(pat, command, flags=re.I)
-        if m:
-            return (label + ' [страховочная проверка]', m.group(0))
+        if not m:
+            continue
+        if any(s <= m.start() and m.end() <= e for s, e in spans):
+            continue
+        if label == 'вызов API репозитория' and not MUTATING_HTTP.search(command):
+            # Read-only GET к API — легитимная частая операция (мониторинг CI
+            # перед выкатом). Иначе такие чтения тонут в обходах, и реальный push
+            # теряется в шуме срабатываний. Логируем отдельным action — факт
+            # обращения к API виден, но без блока и маркера обхода. Меняющий HTTP
+            # (метод POST/PUT/PATCH/DELETE или тело/файл) блокируется как раньше.
+            log_hit("publish-guard", "api-read", m.group(0)[:120])
+            continue
+        return (label + ' [страховочная проверка]', m.group(0))
     return None
 
 
@@ -204,15 +239,18 @@ def main():
     if not command.strip():
         sys.exit(0)
 
+    # Тела heredoc'ов — данные, не действия; вырезаем ДО любых проверок.
+    checked = strip_heredocs(command)
+
     hit = None
-    for sub in split_subcommands(command):
+    for sub in split_subcommands(checked):
         result = classify(sub)
         if result:
             hit = result
             break
 
     if not hit:
-        hit = raw_fallback_check(command)   # fail-closed: разбор мог не справиться
+        hit = raw_fallback_check(checked)   # fail-closed: разбор мог не справиться
     if not hit:
         sys.exit(0)
 

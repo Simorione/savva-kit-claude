@@ -23,7 +23,9 @@ fi
 
 # --- 2. Запретные файлы -----------------------------------------------------
 # Добавь сюда легитимные исключения через `grep -v` (напр. публичные CA-сертификаты).
-banned=$(printf '%s\n' "$files" | grep -Ei '(^|/)\.env($|\.)|\.pem$|\.p12$|\.jks$|(^|/)\.secrets|(^|/)id_rsa|config\.secret\.' || true)
+# `\.env` без якоря начала строки — ловит и prod.env/staging.env/db.env,
+# а не только файл ровно «.env» (именованные dotenv-файлы иначе проходят гейт).
+banned=$(printf '%s\n' "$files" | grep -Ei '\.env($|\.)|\.pem$|\.p12$|\.jks$|(^|/)\.secrets|(^|/)id_rsa|config\.secret\.' || true)
 if [ -n "$banned" ]; then
   echo "BLOCK: запретные файлы в staged:" >&2
   printf '%s\n' "$banned" >&2
@@ -44,8 +46,12 @@ patterns=(
 )
 for p in "${patterns[@]}"; do
   case "$p" in
-    # для парольных присваиваний отсеиваем очевидные плейсхолдеры
-    *password*) hits=$(printf '%s\n' "$added" | grep -En "$p" | grep -Ev 'test|example|placeholder|changeme|dummy' || true) ;;
+    *password*)
+      # Извлекаем САМ фрагмент ключ="значение" (grep -oE), а не всю строку, и
+      # гасим заглушку по значению ВНУТРИ кавычек. Иначе одно невинное ="test"
+      # на строке погасит реальный секрет рядом.
+      hits=$(printf '%s\n' "$added" | grep -oEni "$p" \
+             | grep -Evi "[\"'][^\"']*(test|example|placeholder|changeme|dummy)[^\"']*[\"']" || true) ;;
     *)          hits=$(printf '%s\n' "$added" | grep -En "$p" || true) ;;
   esac
   if [ -n "$hits" ]; then
