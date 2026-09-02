@@ -26,8 +26,10 @@ echo "==> Целевой проект: $TARGET  (режим: $([[ $FORCE == 1 ]]
 
 # --- helper: скопировать каталог/файл идемпотентно ---------------------------
 STAMP="$(date +%Y%m%d-%H%M%S)"
+COPIED=0            # 1 = на прошлом copy_item действительно копировали
 copy_item() { # src dst
   local src="$1" dst="$2"
+  COPIED=0
   if [[ -e "$dst" ]]; then
     if [[ $FORCE == 1 ]]; then
       mv "$dst" "${dst}.bak-${STAMP}"
@@ -38,6 +40,20 @@ copy_item() { # src dst
     fi
   fi
   cp -R "$src" "$dst"
+  COPIED=1
+}
+
+# --- helper: вычистить рантайм-следы из свежескопированного tools/ ------------
+# Сторожа пишут рядом с собой: hits.jsonl (журнал срабатываний), *.log, .digest-stamp,
+# плюс python оставляет __pycache__. В git они закрыты .gitignore, но `cp -R` из
+# рабочей копии их не различает — и к новому пользователю уезжает ЧУЖАЯ история
+# срабатываний с именами файлов из другого проекта (поймано прогоном установки).
+# Чистим ТОЛЬКО когда копирование реально произошло: при повторной установке
+# накопленный журнал пользователя трогать нельзя.
+clean_runtime() { # dir
+  find "$1" \( -name '__pycache__' -o -name 'hits.jsonl' -o -name '*.jsonl' \
+            -o -name '*.log' -o -name '.digest-stamp' \) \
+       -exec rm -rf {} + 2>/dev/null || true
 }
 
 # 1. 4-слойка
@@ -53,6 +69,8 @@ echo "==> Субагенты → $TARGET/.claude/agents/ ; скиллы → $TAR
 # 3. Метод, хардгейты, референс
 copy_item "$KIT_DIR/method"            "$TARGET/method"
 copy_item "$KIT_DIR/tools"             "$TARGET/tools"
+# if-форма, а не `[[ ]] && cmd`: при set -e ложное условие в конце строки уронило бы скрипт.
+if [[ $COPIED == 1 ]]; then clean_runtime "$TARGET/tools"; fi
 copy_item "$KIT_DIR/example-project" "$TARGET/example-project"
 copy_item "$KIT_DIR/method/01-frontmatter-schema.md" "$TARGET/wiki/meta/frontmatter-schema.md"
 copy_item "$KIT_DIR/method/02-propagation-rules.md"  "$TARGET/wiki/meta/propagation-rules.md"
@@ -121,12 +139,21 @@ if [[ ! -f "$TARGET/raw/decisions_log.md" ]]; then
   cat > "$TARGET/raw/decisions_log.md" <<'EOF'
 # Журнал решений
 
-Дата + что решили + почему. Слой `raw/` immutable: записи только добавляем, не переписываем.
+Дата + что решили + почему. Слой `raw/` immutable: записи только ДОБАВЛЯЕМ (новые — сверху),
+существующие не переписываем. Формат ниже ждёт сторож `decisions-log-guard`: он напомнит,
+если в сессии менялись правила или промпты, а запись сюда не легла.
 
-## YYYY-MM-DD — <кратко суть решения>
-- Контекст:
-- Решили:
-- Почему (и что рассматривали как альтернативу):
+---
+
+## [ГГГГ-ММ-ДД] — заголовок решения
+
+**Решение:** что именно сделали.
+
+**Почему:** какую проблему это закрывает.
+
+**Альтернативы (отклонены):** что рассматривали и почему не подошло.
+
+**Последствия:** что теперь иначе, какие остались хвосты.
 EOF
 fi
 [[ $RAW_SEEDED == 1 ]] && echo "==> Слой raw/ засеян: access.md (без секретов) + decisions_log.md"

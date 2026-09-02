@@ -2,9 +2,13 @@
 
 ## Что нужно
 
-- **bash + GNU coreutils.** `bootstrap.sh` использует `sed -i` без суффикса (GNU-форма) — на
-  macOS поставь GNU-утилиты (`brew install gnu-sed coreutils` и их `gnubin` в `PATH`), иначе
-  подстановка плейсхолдеров упадёт. На **Windows** — WSL или Git Bash, не PowerShell.
+- **bash + POSIX-утилиты.** Сам `bootstrap.sh` переносим — подстановка идёт через `sed -i.bak`,
+  эту форму понимают и GNU sed (Linux), и BSD sed (macOS). На **Windows** — WSL или Git Bash,
+  не PowerShell.
+- **GNU coreutils — только для двух хардгейтов:** `tools/agent-run.sh` и
+  `tools/gates/freshness-check.sh` (`date -d`, `stat -c`, `find -printf`, голый `sed -i`).
+  На macOS: `brew install gnu-sed coreutils` + их `gnubin` в `PATH`. Установка, сторожа,
+  линтер и реестр знаний работают и без этого.
 - **Python 3.10+** — обязателен для регистрации хуков (`tools/install-hooks.py`) и части
   инструментов (`lint/layer-lint.py`, `knowledge/kb.py`). Без него bootstrap отработает, но
   скажет «python3 не найден — хуки не зарегистрированы».

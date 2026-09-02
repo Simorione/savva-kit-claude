@@ -21,14 +21,16 @@ from datetime import datetime
 
 # Событие → матчер (None = без матчера) → скрипты из tools/hooks/.
 HOOKS_LAYOUT = [
-    ("PreToolUse", "Bash", ["publish-guard.py", "bash-write-guard.py"]),
+    ("PreToolUse", "Bash", ["publish-guard.py", "bash-write-guard.py",
+                            "read-fullness-guard.py", "write-freshness-guard.py"]),
     ("PreToolUse", "Edit|Write", ["wiki-write-guard.py", "raw-source-guard.py",
                                   "impossibility-guard.py"]),
     ("PreToolUse", "Task|Read|Grep", ["knowledge-inject.py"]),
     ("PostToolUse", "Edit|Write", ["evals-reminder.sh", "dotoshnost-reminder.sh"]),
     ("PostToolUseFailure", None, ["error-signal.py"]),
     ("UserPromptSubmit", None, ["knowledge-inject.py", "error-signal.py", "digest-reminder.py"]),
-    ("Stop", None, ["error-signal.py", "claim-guard.py", "handoff-artifact-guard.py"]),
+    ("Stop", None, ["error-signal.py", "claim-guard.py", "handoff-artifact-guard.py",
+                    "decisions-log-guard.py"]),
     ("SubagentStop", None, ["report-guard.py", "handoff-artifact-guard.py"]),
 ]
 

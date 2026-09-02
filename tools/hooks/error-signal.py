@@ -38,6 +38,25 @@ def _journal(data, env_var, filename):
     base = data.get("cwd") or "."
     return os.path.join(base, "workspace", "incidents", filename)
 
+
+# ── Фильтр происхождения ────────────────────────────────────────────────────
+# UserPromptSubmit срабатывает не только на речь владельца: тем же каналом
+# приходят отчёты субагентов, системные напоминания, вывод локальных команд.
+# Без фильтра хук метит их как «владелец указал на ошибку».
+#
+# Цена отсутствия, замеренная на практике: из 14 накопленных сигналов настоящими
+# оказались три. Шесть ложных — отчёты субагентов, причём три из них породил
+# обязательный раздел «Чего не смог проверить» из отчёта самого следователя: чем
+# добросовестнее разбор, тем сильнее он забивал вход следующему.
+NOT_OWNER_PREFIXES = (
+    "<task-notification>",
+    "<system-reminder>",
+    "<local-command-caveat>",
+    "<command-name>",
+    "<command-message>",
+    "[SYSTEM NOTIFICATION",
+)
+
 # ── Указание на ошибку ОТ владельца ─────────────────────────────────────────────
 # Узко: только формулировки, где он говорит о НЕВЕРНОСТИ сделанного/сказанного.
 # Не ловим слово «ошибка» само по себе — в разговоре про баги оно встречается
@@ -91,13 +110,31 @@ def mask_secrets(text):
     return text
 
 
+def quoted_spans(text):
+    """Диапазоны цитат: «…», „…“, "…", `…`.
+
+    Совпадение внутри кавычек — это ПЕРЕСКАЗ чужих слов, а не собственное
+    утверждение. Без этого в журнал попадают записи, где агент цитирует сам
+    механизм («как только ты пишешь „ты ошибся“…») или отчёт цитирует чужую фразу.
+    """
+    spans = []
+    for pat in (r'«[^»]{0,400}»', r'„[^“]{0,400}“', r'"[^"]{0,400}"', r'`[^`]{0,400}`'):
+        for m in re.finditer(pat, text, re.S):
+            spans.append((m.start(), m.end()))
+    return spans
+
+
 def detect(text, patterns):
     if not text or CODE_CONTEXT.search(text):
         return None
     low = text.lower()
+    spans = quoted_spans(text)
     for pat, label in patterns:
-        m = re.search(pat, low)
-        if m:
+        # Перебираем ВСЕ совпадения, а не первое: в одном сообщении может быть
+        # и цитата, и собственное указание — терять второе из-за первой нельзя.
+        for m in re.finditer(pat, low):
+            if any(s <= m.start() and m.end() <= e for s, e in spans):
+                continue
             start = max(0, m.start() - 60)
             quote = re.sub(r'\s+', ' ', text[start:m.end() + 90]).strip()
             return label, quote
@@ -137,7 +174,31 @@ def main():
         sys.exit(0)
 
     if event == "UserPromptSubmit":
-        hit = detect(data.get("prompt", ""), OWNER_PATTERNS)
+        prompt = data.get("prompt", "")
+        # Речь владельца — или пришедшее тем же каналом чужое? Проверяем ДО detect().
+        if prompt.lstrip().startswith(NOT_OWNER_PREFIXES):
+            hit = detect(prompt, OWNER_PATTERNS)
+            if hit:
+                # Не выбрасываем молча: пишем в отдельный файл, чтобы было видно,
+                # что именно фильтр отсеял и не глушит ли он настоящее.
+                rec = {
+                    "at": datetime.now().isoformat(timespec="seconds"),
+                    "reason": "не речь владельца: " + prompt.lstrip()[:40].split(">")[0] + ">",
+                    "label": hit[0],
+                    "quote": mask_secrets(hit[1])[:400],
+                    "session": data.get("session_id", ""),
+                }
+                filtered = _journal(data, "ERROR_SIGNALS_FILTERED_PATH",
+                                    "signals-filtered.jsonl")
+                try:
+                    os.makedirs(os.path.dirname(filtered), exist_ok=True)
+                    with open(filtered, "a", encoding="utf-8") as f:
+                        f.write(json.dumps(rec, ensure_ascii=False) + "\n")
+                except OSError:
+                    pass
+                log_hit("error-signal", "filtered", hit[0], data.get("session_id", ""))
+            sys.exit(0)
+        hit = detect(prompt, OWNER_PATTERNS)
         source = "владелец указал"
     elif event in ("Stop", "SubagentStop"):
         hit = None

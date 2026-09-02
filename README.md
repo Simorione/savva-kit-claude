@@ -45,13 +45,17 @@ savva-kit-claude/
 │   └── 10-razbor.md          ← философия разбора инцидентов (post-mortem без ложных «сделано»)
 │
 ├── tools/                    ← механические хардгейты (их нельзя «уговорить»)
-│   ├── hooks/                ← 13 хуков Claude Code + git-hook pre-commit-guard.sh.
+│   ├── hooks/                ← 16 хуков Claude Code + git-hook pre-commit-guard.sh.
 │   │   ← Полный список и что делает каждый — `tools/README.md`. Основные:
 │   │     publish-guard.py (no-push), wiki-write-guard.py · raw-source-guard.py
 │   │     (в wiki/ пишет только wiki-maintainer, raw/source/ неприкосновенно),
 │   │     bash-write-guard.py (те же пути, но через Bash: sed -i, cp/mv/rm, tee —
 │   │     именно он чаще всего и остановит обычную команду), dotoshnost-reminder.sh ·
-│   │     evals-reminder.sh (контур, гейт evals), knowledge-inject.py (впрыск фактов)
+│   │     evals-reminder.sh (контур, гейт evals), knowledge-inject.py (впрыск фактов),
+│   │     read-fullness-guard.py (не даёт читать маленькие файлы кусками) ·
+│   │     write-freshness-guard.py (перезапись существующего — через Write/Edit,
+│   │     где работает сверка «файл изменён с момента чтения») ·
+│   │     decisions-log-guard.py (правила менялись — запиши решение в журнал)
 │   ├── hooks/smoke-hooks.py  ← прогон зарегистрированных хуков: живы или лежат мёртвым грузом
 │   ├── install-hooks.py      ← регистрация хуков в .claude/settings.json (идемпотентно)
 │   ├── README.md             ← требования к окружению, таблица всех хуков, установка
@@ -74,10 +78,14 @@ git clone https://github.com/Simorione/savva-kit-claude.git && cd savva-kit-clau
 ./bootstrap.sh /путь/к/твоему/проекту   # развернёт CLAUDE.md, .claude/, method/, tools/, 4-слойку
 ```
 
-> **Окружение:** `bootstrap.sh` и хардгейты в `tools/` требуют **bash + GNU coreutils** (в т.ч.
-> GNU `sed`: скрипт зовёт `sed -i` без суффикса — BSD sed на macOS такой формы не понимает) и
-> **Python 3.10+** (без него хуки не зарегистрируются). Это **Linux**, либо **macOS с
-> GNU-утилитами** (`brew install gnu-sed coreutils` + их `gnubin` в `PATH`). На **Windows** —
+> **Окружение:** для установки нужны **bash + POSIX-утилиты** и **Python 3.10+** (без него не
+> зарегистрируются хуки — главная механика набора). Сам `bootstrap.sh` переносим: пишет через
+> `sed -i.bak`, эту форму одинаково понимают GNU sed (Linux) и BSD sed (macOS).
+>
+> **GNU coreutils нужны только двум хардгейтам** — `tools/agent-run.sh` и
+> `tools/gates/freshness-check.sh` (они зовут `date -d`, `stat -c`, `find -printf`, голый
+> `sed -i`). На macOS для них поставь `brew install gnu-sed coreutils` и добавь их `gnubin` в
+> `PATH`; остальное — сторожа, линтер, реестр знаний — работает и без этого. На **Windows** —
 > через **WSL** или **Git Bash**, не PowerShell. Подробнее — `tools/README.md`.
 
 Открой проект в **Claude Code**. `CLAUDE.md` загрузится автоматически, субагенты станут
