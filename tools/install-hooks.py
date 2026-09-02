@@ -24,7 +24,7 @@ HOOKS_LAYOUT = [
     ("PreToolUse", "Bash", ["publish-guard.py", "bash-write-guard.py",
                             "read-fullness-guard.py", "write-freshness-guard.py"]),
     ("PreToolUse", "Edit|Write", ["wiki-write-guard.py", "raw-source-guard.py",
-                                  "impossibility-guard.py"]),
+                                  "impossibility-guard.py", "agent-prompt-backup.py"]),
     ("PreToolUse", "Task|Read|Grep", ["knowledge-inject.py"]),
     ("PostToolUse", "Edit|Write", ["evals-reminder.sh", "dotoshnost-reminder.sh"]),
     ("PostToolUseFailure", None, ["error-signal.py"]),

@@ -45,7 +45,7 @@ savva-kit-claude/
 │   └── 10-razbor.md          ← философия разбора инцидентов (post-mortem без ложных «сделано»)
 │
 ├── tools/                    ← механические хардгейты (их нельзя «уговорить»)
-│   ├── hooks/                ← 16 хуков Claude Code + git-hook pre-commit-guard.sh.
+│   ├── hooks/                ← 17 хуков Claude Code + git-hook pre-commit-guard.sh.
 │   │   ← Полный список и что делает каждый — `tools/README.md`. Основные:
 │   │     publish-guard.py (no-push), wiki-write-guard.py · raw-source-guard.py
 │   │     (в wiki/ пишет только wiki-maintainer, raw/source/ неприкосновенно),
@@ -55,7 +55,8 @@ savva-kit-claude/
 │   │     read-fullness-guard.py (не даёт читать маленькие файлы кусками) ·
 │   │     write-freshness-guard.py (перезапись существующего — через Write/Edit,
 │   │     где работает сверка «файл изменён с момента чтения») ·
-│   │     decisions-log-guard.py (правила менялись — запиши решение в журнал)
+│   │     decisions-log-guard.py (правила менялись — запиши решение в журнал) ·
+│   │     agent-prompt-backup.py (бэкап промпта роли ПЕРЕД правкой)
 │   ├── hooks/smoke-hooks.py  ← прогон зарегистрированных хуков: живы или лежат мёртвым грузом
 │   ├── install-hooks.py      ← регистрация хуков в .claude/settings.json (идемпотентно)
 │   ├── README.md             ← требования к окружению, таблица всех хуков, установка
